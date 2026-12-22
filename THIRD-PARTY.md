@@ -1,18 +1,18 @@
-# Third-party licensing
+# Third-party licenses
 
-Reviewed 2026-12-22. The MIT grant in LICENSE covers original ImageAnonymizer code only. It does not relicense dependencies or models.
+Reviewed 2026-12-22. The MIT license in [LICENSE](LICENSE) covers only the original ImageAnonymizer code—not its dependencies or models.
 
-| Component | License applicable to this project | Upstream |
+| Component | License | Links |
 |---|---|---|
-| Microsoft.ML.OnnxRuntime 1.23.2 | MIT, plus bundled third-party notices | [License](https://github.com/microsoft/onnxruntime/blob/v1.23.2/LICENSE), [notices](https://github.com/microsoft/onnxruntime/blob/v1.23.2/ThirdPartyNotices.txt) |
-| SkiaSharp and Linux.NoDependencies 3.119.4 | MIT plus native notices | [Package](https://www.nuget.org/packages/SkiaSharp/3.119.4), [source](https://github.com/mono/SkiaSharp) |
-| Swashbuckle.AspNetCore 10.0.1 | MIT; embedded Swagger UI and transitive dependencies have separate notices | [License](https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/master/LICENSE), [Swagger UI](https://github.com/swagger-api/swagger-ui/blob/master/LICENSE) |
-| YuNet 2023mar | MIT, Shiqi Yu | [Model license](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
-| Topurrra RT-DETRv2 plate model | Apache-2.0 | [Pinned model card](https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/blob/aecb24a78e31cea03f59b83156d55dde84f20d94/README.md) |
-| .NET / ASP.NET Core | MIT plus third-party notices; separately installed in default builds | [Runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT), [ASP.NET notices](https://github.com/dotnet/aspnetcore/blob/main/THIRD-PARTY-NOTICES.txt) |
+| ONNX Runtime 1.23.2 | MIT plus bundled notices | [License](https://github.com/microsoft/onnxruntime/blob/v1.23.2/LICENSE), [Notices](https://github.com/microsoft/onnxruntime/blob/v1.23.2/ThirdPartyNotices.txt) |
+| SkiaSharp 3.119.4 | MIT plus native notices | [Package](https://www.nuget.org/packages/SkiaSharp/3.119.4), [Source](https://github.com/mono/SkiaSharp) |
+| Swashbuckle.AspNetCore 10.0.1 | MIT; bundled Swagger UI has separate terms | [License](https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/master/LICENSE), [Swagger UI](https://github.com/swagger-api/swagger-ui/blob/master/LICENSE) |
+| YuNet 2023mar | MIT | [Model license](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
+| RT-DETRv2 plate model | Apache-2.0 | [Model card](https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/blob/aecb24a78e31cea03f59b83156d55dde84f20d94/README.md) |
+| .NET / ASP.NET Core | MIT plus third-party notices | [Runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT), [ASP.NET notices](https://github.com/dotnet/aspnetcore/blob/main/THIRD-PARTY-NOTICES.txt) |
 
-## Redistribution
-Commercial and proprietary use is permitted by the declared direct licenses. Retain MIT copyright notices, Apache-2.0 license and applicable NOTICE files, and mark modified upstream files. The plate model derives from PekingU/rtdetr_v2_r18vd; the author reports Open Images V7 training images (CC-BY-2.0) and annotations (CC-BY-4.0). Training data is not distributed here. The underlying data rights have not been independently audited. Model download is pinned to a revision, but its SHA-256 is not yet verified. No legal certification is implied.
+## Redistribution and release checks
 
-## Release checklist
-Inspect all restored transitive and native licenses, including Skia and ONNX Runtime bundled notices. Publish.ps1 collects available package notices; obtain missing notices upstream. Verify both model checksums and positive inference on all supported platforms before enabling automated releases. The Apache license text is included in licenses/. Review every dependency update.
+Keep the required notices when distributing the app: MIT notices, the Apache-2.0 license and any NOTICE files. Mark modified upstream files. The plate model derives from PekingU/rtdetr_v2_r18vd; the author reports Open Images V7 training data (CC-BY-2.0 images, CC-BY-4.0 annotations). The data itself isn’t included, and its rights haven’t been independently audited.
+
+Before enabling releases, review transitive and native notices, verify both model checksums, and test positive detections on supported platforms. `Publish.ps1` collects available notices; get anything missing from upstream. Apache-2.0 text is in `licenses/`.

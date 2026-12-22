@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Image Anonymizer</title>
+    <link rel="icon" href="./logo.svg" type="image/svg+xml">
     <style>
       :root {
         color-scheme: light;
@@ -92,15 +93,10 @@
       }
 
       .mark {
-        display: grid;
+        display: block;
         width: 34px;
         height: 34px;
-        place-items: center;
         border-radius: 10px;
-        background: var(--brand);
-        color: white;
-        font-size: 22px;
-        letter-spacing: 0;
       }
 
       .api {
@@ -719,7 +715,7 @@
     <header>
       <div>
         <span class="brand">
-          <span class="mark" aria-hidden="true">▦</span>
+          <img class="mark" src="./logo.svg" alt="" width="34" height="34">
           Image Anonymizer
         </span>
         <nav class="top-nav">
@@ -793,10 +789,10 @@
 
           <div class="group">
             <div class="range-title">
-              <label for="confidence">Face detection confidence</label>
-              <output id="confidenceValue" for="confidence">70%</output>
+              <label for="faceConfidence">Face detection confidence</label>
+              <output id="faceConfidenceValue" for="faceConfidence">70%</output>
             </div>
-            <input id="confidence" type="range" min="10" max="100" step="1" value="70">
+            <input id="faceConfidence" type="range" min="10" max="100" step="1" value="70">
             <span class="hint">Lower values may detect more faces, including false positives.</span>
           </div>
 
@@ -805,7 +801,7 @@
               <label for="plateConfidence">Plate detection confidence</label>
               <output id="plateConfidenceValue">50%</output>
             </div>
-            <input id="plateConfidence" type="range" min="1" max="100" value="50">
+            <input id="plateConfidence" type="range" min="10" max="100" value="50">
           </div>
 
           <button class="primary" type="submit" id="process" disabled>Process image</button>
@@ -877,291 +873,79 @@
         <nav class="panel docs-nav" aria-label="Documentation contents">
           <strong>On this page</strong>
           <a href="#quickstart">Quick start</a>
-          <a href="#endpoints">Endpoints</a>
-          <a href="#parameters">Request parameters</a>
-          <a href="#responses">Responses and errors</a>
-          <a href="#csharp">C# example</a>
-          <a href="#python">Python example</a>
-          <a href="#licenses">Licensing</a>
-          <a href="#limitations">Limits and privacy</a>
+          <a href="#parameters">Options</a>
+          <a href="#responses">Response</a>
+          <a href="#limits">Limits and privacy</a>
         </nav>
 
         <article class="panel docs-content">
           <section id="quickstart">
             <h2>Quick start</h2>
             <p>
-              Start the server with <code>./ImageAnonymizer</code> (Windows:
-              <code>ImageAnonymizer.exe</code>). The default base URL is
-              <code>http://127.0.0.1:5088</code>. If using a reverse proxy, substitute its
-              full base URL, including any path prefix.
+              Send a <code>multipart/form-data</code> POST request to
+              <code>http://127.0.0.1:5088/blur</code> with one image in the <code>file</code> field.
+              The server returns a PNG.
             </p>
-            <p>
-              Send a <code>multipart/form-data</code> POST request with a single image under
-              the field name <code>file</code>. Settings are query parameters.
-            </p>
-
-            <div class="code-head">
-              <strong>cURL · faces and plates</strong>
-              <button class="copy" type="button" data-copy="curl-both">Copy</button>
-            </div>
-            <pre id="curl-both"><code>curl --fail-with-body -X POST \
-  -F "file=@photo.jpg" \
-  "http://127.0.0.1:5088/blur?faces=true&amp;plates=true&amp;mode=blur&amp;max_resolution=1440" \
+            <pre><code>curl -F "file=@photo.jpg" \
+  "http://127.0.0.1:5088/blur?faces=true&amp;plates=true" \
   -o anonymized.png</code></pre>
             <p>
-              <strong>Faces only:</strong> <code>faces=true&amp;plates=false</code><br>
-              <strong>Plates only:</strong> <code>faces=false&amp;plates=true</code><br>
-              <strong>Both:</strong> <code>faces=true&amp;plates=true</code>
+              Other routes: <code>/health</code> checks the server, <code>/config</code> returns
+              UI defaults, <code>/openapi.json</code> provides the schema, and
+              <code>/swagger</code> opens the API explorer.
             </p>
-          </section>
-
-          <section id="endpoints">
-            <h2>Endpoints</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><span class="method post">POST</span></td>
-                    <td><code>/blur</code></td>
-                    <td>Detect and mask selected targets; return PNG.</td>
-                  </tr>
-                  <tr>
-                    <td><span class="method">GET</span></td>
-                    <td><code>/config</code></td>
-                    <td>Web UI defaults and upload limit.</td>
-                  </tr>
-                  <tr>
-                    <td><span class="method">GET</span></td>
-                    <td><code>/health</code></td>
-                    <td>Check whether both model files exist.</td>
-                  </tr>
-                  <tr>
-                    <td><span class="method">GET</span></td>
-                    <td><code>/openapi.json</code></td>
-                    <td>Machine-readable OpenAPI schema.</td>
-                  </tr>
-                  <tr>
-                    <td><span class="method">GET</span></td>
-                    <td><code>/docs</code></td>
-                    <td>This API usage guide.</td>
-                  </tr>
-                  <tr>
-                    <td><span class="method">GET</span></td>
-                    <td><code>/swagger</code></td>
-                    <td>Interactive Swagger API explorer.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </section>
 
           <section id="parameters">
-            <h2>POST /blur — request parameters</h2>
+            <h2>Options</h2>
+            <p>Pass these as query parameters to <code>POST /blur</code>.</p>
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Parameter</th><th>Type / default</th><th>Description</th></tr>
+                  <tr><th>Option</th><th>Default</th><th>Details</th></tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td><code>file</code></td>
-                    <td>File · required</td>
-                    <td>Multipart body field. JPEG, PNG or WebP.</td>
-                  </tr>
-                  <tr>
-                    <td><code>faces</code></td>
-                    <td>Boolean · true</td>
-                    <td>Enable face detection.</td>
-                  </tr>
-                  <tr>
-                    <td><code>plates</code></td>
-                    <td>Boolean · false</td>
-                    <td>Enable registration plate detection.</td>
-                  </tr>
-                  <tr>
-                    <td><code>mode</code></td>
-                    <td>String · blur</td>
-                    <td><code>blur</code>, <code>pixelate</code> or <code>solid</code> (black mask).</td>
-                  </tr>
-                  <tr>
-                    <td><code>plate_confidence</code></td>
-                    <td>Float · 0.5</td>
-                    <td>Optional plate threshold (0.01–1); falls back to server default.</td>
-                  </tr>
-                  <tr>
-                    <td><code>confidence</code></td>
-                    <td>Float · 0.7</td>
-                    <td>0.1–1.0; face threshold only.</td>
-                  </tr>
-                  <tr>
-                    <td><code>max_resolution</code></td>
-                    <td>Integer · 1440*</td>
-                    <td>0–8192. Short-edge and 16:9 long-edge bounds; 0 keeps original dimensions.</td>
-                  </tr>
+                  <tr><td><code>file</code></td><td>Required</td><td>JPEG, PNG or WebP image.</td></tr>
+                  <tr><td><code>faces</code></td><td>true</td><td>Detect faces.</td></tr>
+                  <tr><td><code>plates</code></td><td>false</td><td>Detect registration plates.</td></tr>
+                  <tr><td><code>mode</code></td><td>blur</td><td><code>blur</code>, <code>pixelate</code> or <code>solid</code>.</td></tr>
+                  <tr><td><code>face_confidence</code></td><td>0.7</td><td>Face threshold, 0.1-1.</td></tr>
+                  <tr><td><code>plate_confidence</code></td><td>0.5</td><td>Plate threshold, 0.1-1.</td></tr>
+                  <tr><td><code>max_resolution</code></td><td>1440</td><td>Maximum output size, 1-8192; 0 keeps original dimensions.</td></tr>
                 </tbody>
               </table>
             </div>
             <p class="note">
-              *The server default can be changed through <code>FACEBLUR_MAX_RESOLUTION</code>.
-              Explicit request values override it. The web app selects both targets by default;
-              API calls without flags retain face-only behavior. At least one target must be enabled.
+              API requests default to faces only; the web UI enables faces and plates.
+              Output keeps its aspect ratio and is never enlarged.
             </p>
-
-            <h3>Output dimensions</h3>
-            <p>Aspect ratio is preserved and smaller images are never enlarged. For 16:9 inputs:</p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Value</th><th>Landscape maximum</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>720</td><td>1280 × 720</td></tr>
-                  <tr><td>1080</td><td>1920 × 1080</td></tr>
-                  <tr><td>1440</td><td>2560 × 1440</td></tr>
-                  <tr><td>2160</td><td>3840 × 2160</td></tr>
-                  <tr><td>0</td><td>Original dimensions</td></tr>
-                </tbody>
-              </table>
-            </div>
           </section>
 
           <section id="responses">
-            <h2>Responses and errors</h2>
+            <h2>Response</h2>
             <p>
-              Success returns HTTP 200 with a binary PNG body, not JSON or Base64.
-              The following headers provide processing metadata; values below are illustrative.
+              Success returns a PNG with detection counts and output dimensions in headers:
+              <code>X-Faces-Detected</code>, <code>X-Plates-Detected</code>,
+              <code>X-Output-Width</code> and <code>X-Output-Height</code>.
             </p>
-            <pre><code>Content-Type: image/png
-X-Faces-Detected: 2
-X-Plates-Detected: 1
-X-Output-Width: 2560
-X-Output-Height: 1440
-Cache-Control: no-store</code></pre>
             <p>
-              A disabled detector reports zero. If an enabled detector reports zero,
-              inspect the output for missed targets.
-            </p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Status</th><th>Meaning</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>400</td><td>Invalid image, unsupported format or more than 24 megapixels.</td></tr>
-                  <tr><td>413</td><td>Upload exceeds 15 MiB.</td></tr>
-                  <tr><td>422</td><td>Missing file, invalid parameters or neither target enabled.</td></tr>
-                  <tr><td>503</td><td>Selected detector unavailable or failed; server may also be busy.</td></tr>
-                  <tr><td>500</td><td>Unexpected processing or encoding failure.</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <p>
-              Application errors generally return JSON with a <code>detail</code> property.
-              Validation errors may contain a list; proxy or server overload responses may use
-              another format. Always check status before saving a response as an image.
+              Errors: <code>400</code> invalid image; <code>413</code> upload too large;
+              <code>422</code> invalid options; <code>503</code> processing or model failure.
+              Errors usually include a JSON <code>detail</code>.
             </p>
           </section>
 
-          <section id="csharp">
-            <h2>C# / .NET</h2>
-            <p>
-              Upload an image with <code>HttpClient</code>, check the response status and save
-              the binary result. Reuse an injected <code>HttpClient</code> in long-running
-              applications.
-            </p>
-            <div class="code-head">
-              <strong>C#</strong>
-              <button type="button" class="copy" data-copy="cs-example">Copy</button>
-            </div>
-            <pre id="cs-example"><code>using System.Net.Http;
-
-using var http = new HttpClient();
-using var form = new MultipartFormDataContent();
-using var file = File.OpenRead("photo.jpg");
-form.Add(new StreamContent(file), "file", "photo.jpg");
-
-var url = "http://127.0.0.1:5088/blur" +
-    "?faces=true&amp;plates=true&amp;mode=blur&amp;max_resolution=1440";
-
-using var response = await http.PostAsync(url, form);
-response.EnsureSuccessStatusCode();
-
-await using var output = File.Create("anonymized.png");
-await response.Content.CopyToAsync(output);
-
-if (response.Headers.TryGetValues("X-Faces-Detected", out var faces))
-    Console.WriteLine($"Faces: {string.Join(", ", faces)}");
-if (response.Headers.TryGetValues("X-Plates-Detected", out var plates))
-    Console.WriteLine($"Plates: {string.Join(", ", plates)}");</code></pre>
-          </section>
-
-          <section id="python">
-            <h2>Python</h2>
-            <p>
-              Example using the optional client-side <code>requests</code> package
-              (<code>pip install requests</code>).
-            </p>
-            <div class="code-head">
-              <strong>Python</strong>
-              <button type="button" class="copy" data-copy="py-example">Copy</button>
-            </div>
-            <pre id="py-example"><code>import requests
-
-params = {
-    "faces": "true",
-    "plates": "true",
-    "mode": "blur",
-    "confidence": 0.7,
-    "max_resolution": 1440,
-}
-with open("photo.jpg", "rb") as photo:
-    response = requests.post(
-        "http://127.0.0.1:5088/blur",
-        params=params,
-        files={"file": ("photo.jpg", photo, "image/jpeg")},
-        timeout=120,
-    )
-response.raise_for_status()
-with open("anonymized.png", "wb") as output:
-    output.write(response.content)
-
-print(response.headers.get("X-Faces-Detected"))
-print(response.headers.get("X-Plates-Detected"))</code></pre>
-          </section>
-
-          <section id="limitations">
+          <section id="limits">
             <h2>Limits and privacy</h2>
-            <ul>
-              <li>15 MiB per uploaded file; maximum 24 megapixels. Still images only.</li>
-              <li>
-                All inference is local to the server. No OCR is performed and the PNG is freshly
-                encoded without original image metadata.
-              </li>
-              <li>
-                Detectors may miss targets, particularly distant, small, obscured or angled faces
-                and plates. Review every result; solid masking is preferable for sensitive material.
-              </li>
-              <li>
-                There is no built-in authentication. Use a private network or an authenticated
-                TLS reverse proxy for remote access.
-              </li>
-              <li>
-                Opening this HTML file directly works for reading the guide; processing images and
-                Swagger require a running server.
-              </li>
-            </ul>
-          </section>
-
-          <section id="licenses">
-            <h2>Licensing and source</h2>
             <p>
-              Original code, SkiaSharp, ONNX Runtime, YuNet and Swashbuckle: MIT. RT-DETRv2
-              <a href="https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx">plate model</a>:
-              Apache-2.0. Commercial and proprietary use permitted under applicable terms; retain
-              notices. See LICENSE and THIRD-PARTY.md. Review all detections manually.
+              Images must be JPEG, PNG or WebP, under 15 MiB and 24 megapixels. Processing stays on
+              the server, and output PNGs contain no original metadata. There is no built-in
+              authentication, so use a trusted network. Detectors can miss targets—check each
+              result before sharing, and prefer solid masks for sensitive images.
+            </p>
+            <p>
+              Original code is MIT licensed. See <code>LICENSE</code> and <code>THIRD-PARTY.md</code>
+              for third-party terms.
             </p>
           </section>
         </article>
@@ -1271,7 +1055,7 @@ print(response.headers.get("X-Plates-Detected"))</code></pre>
       function setBusy(value) {
         busy = value;
 
-        for (const id of ['file', 'mode', 'resolution', 'confidence', 'plateConfidence', 'faces', 'plates']) {
+        for (const id of ['file', 'mode', 'resolution', 'faceConfidence', 'plateConfidence', 'faces', 'plates']) {
           $(id).disabled = value;
         }
 
@@ -1369,8 +1153,8 @@ print(response.headers.get("X-Plates-Detected"))</code></pre>
         $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
       });
 
-      $('confidence').addEventListener('input', () => {
-        $('confidenceValue').textContent = $('confidence').value + '%';
+      $('faceConfidence').addEventListener('input', () => {
+        $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
       });
 
       function updateResolution() {
@@ -1418,9 +1202,9 @@ print(response.headers.get("X-Plates-Detected"))</code></pre>
             $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
           }
 
-          if (typeof config.confidence === 'number') {
-            $('confidence').value = Math.round(config.confidence * 100);
-            $('confidenceValue').textContent = $('confidence').value + '%';
+          if (typeof config.face_confidence === 'number') {
+            $('faceConfidence').value = Math.round(config.face_confidence * 100);
+            $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
           }
         } catch {
           // Defaults remain usable if config is temporarily unavailable.
@@ -1442,7 +1226,7 @@ print(response.headers.get("X-Plates-Detected"))</code></pre>
           : $('resolution').value;
         const params = new URLSearchParams({
           mode: $('mode').value,
-          confidence: String(Number($('confidence').value) / 100),
+          face_confidence: String(Number($('faceConfidence').value) / 100),
           plate_confidence: String(Number($('plateConfidence').value) / 100),
           max_resolution: resolution,
           faces: String($('faces').checked),

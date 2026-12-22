@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi;
 using SkiaSharp;
 using System.Globalization;
 using System.Text.Json;
@@ -61,7 +62,16 @@ long limit = settings.MaxUploadMiB * 1024L * 1024;
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = limit + 65536);
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = limit + 65536);
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "ImageAnonymizer",
+        Version = "v1",
+        Description = "Detect and mask faces and registration plates in images."
+    });
+    options.AddOperationFilterInstance(new ApiDocsFilter(settings));
+});
 
 var app = builder.Build();
 app.Use(async (context, next) =>
@@ -77,44 +87,45 @@ app.UseSwaggerUI(options =>
     options.SwaggerEndpoint("../openapi/v1.json", "ImageAnonymizer v1");
 });
 
-app.MapGet("/openapi.json", () => Results.Redirect("./openapi/v1.json"));
+app.MapGet("/openapi.json", () => Results.Redirect("./openapi/v1.json"))
+    .ExcludeFromDescription();
 
 var html = File.ReadAllText(Path.Combine(root, "web", "index.html"));
+var logo = File.ReadAllBytes(Path.Combine(root, "web", "logo.svg"));
 
-app.MapGet("/", () => Results.Content(html, "text/html"));
+app.MapGet("/", () => Results.Content(html, "text/html"))
+    .ExcludeFromDescription();
 
 app.MapGet("/docs", () => Results.Content(
     html.Replace("<body data-view=\"app\">", "<body data-view=\"docs\">"),
-    "text/html"));
+    "text/html"))
+    .ExcludeFromDescription();
 
-app.MapGet("/config", () => new
-{
-    max_resolution = settings.MaxResolution,
-    confidence = settings.FaceConfidence,
-    plate_confidence = settings.PlateConfidence,
-    max_upload_bytes = limit,
-    faces = settings.Faces,
-    plates = settings.Plates
-});
-app.MapGet("/health", () => new
-{
-    status = "ok",
-    face_model_present = true,
-    plate_model_present = true
-});
+app.MapGet("/logo.svg", () => Results.Bytes(logo, "image/svg+xml"))
+    .ExcludeFromDescription();
+
+app.MapGet("/config", () => new ConfigResponse(
+    settings.MaxResolution,
+    settings.FaceConfidence,
+    settings.PlateConfidence,
+    limit,
+    settings.Faces,
+    settings.Plates));
+
+app.MapGet("/health", () => new HealthResponse("ok", true, true));
 
 using var gate = new SemaphoreSlim(1);
 app.MapPost("/blur", async (
     HttpContext context,
     IFormFile file,
     [FromQuery] string mode = "blur",
-    [FromQuery] float? confidence = null,
+    [FromQuery] float? face_confidence = null,
     [FromQuery] bool faces = true,
     [FromQuery] bool plates = false,
     [FromQuery] int? max_resolution = null,
     [FromQuery] float? plate_confidence = null) =>
 {
-    var faceConfidence = confidence ?? settings.FaceConfidence;
+    var faceConfidence = face_confidence ?? settings.FaceConfidence;
     var plateConfidence = plate_confidence ?? settings.PlateConfidence;
     var resolution = max_resolution ?? settings.MaxResolution;
 
@@ -148,7 +159,8 @@ app.MapPost("/blur", async (
 
         using var image = ImageOps.Decode(codec);
         List<Box> faceBoxes = faces ? detectors.Faces(image, faceConfidence) : [];
-        List<Box> plateBoxes = plates ? detectors.Plates(image, plateConfidence) : [];
+        // The API uses a 0.1–1 plate scale; the plate model threshold is 10× lower.
+        List<Box> plateBoxes = plates ? detectors.Plates(image, plateConfidence / 10f) : [];
 
         foreach (var box in faceBoxes)
         {
@@ -201,7 +213,7 @@ await app.RunAsync();
 
 static bool ValidPlateConfidence(string value) =>
     float.TryParse(value, CultureInfo.InvariantCulture, out var number)
-    && number is >= .01f and <= 1f;
+    && number is >= .1f and <= 1f;
 
 static bool ValidConfidence(string value) =>
     float.TryParse(value, CultureInfo.InvariantCulture, out var number)
@@ -293,7 +305,7 @@ class Settings
             || MaxResolution is < 0 or > 8192
             || MaxUploadMiB is < 1 or > 100
             || !(FaceConfidence is >= .1f and <= 1f)
-            || !(PlateConfidence is >= .01f and <= 1f))
+            || !(PlateConfidence is >= .1f and <= 1f))
         {
             throw new InvalidDataException("Invalid settings.json");
         }
