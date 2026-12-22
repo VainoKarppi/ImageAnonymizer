@@ -237,6 +237,8 @@ sealed class Detectors : IDisposable
         return kept;
     }
 
+    private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Nearest, SKMipmapMode.None);
+
     public static void Mask(SKBitmap image, Box box, float padding, string mode)
     {
         int x = Math.Max(0, (int)Math.Floor(box.X - box.W * padding));
@@ -264,13 +266,13 @@ sealed class Detectors : IDisposable
         using var region = new SKBitmap(width, height);
         using (var regionCanvas = new SKCanvas(region))
         {
-            regionCanvas.DrawBitmap(image, rect, new SKRect(0, 0, width, height));
+            regionCanvas.DrawBitmap(image, rect, new SKRect(0, 0, width, height), Sampling);
         }
 
         if (mode == "pixelate")
         {
             using var tiny = ImageOps.Resize(region, Math.Min(6, width), Math.Min(6, height));
-            canvas.DrawBitmap(tiny, rect, paint);
+            canvas.DrawBitmap(tiny, rect, Sampling, paint);
         }
         else
         {
@@ -282,7 +284,7 @@ sealed class Detectors : IDisposable
             paint.ImageFilter = filter;
             canvas.Save();
             canvas.ClipRect(rect);
-            canvas.DrawBitmap(region, x, y, paint);
+            canvas.DrawBitmap(region, x, y, Sampling, paint);
             canvas.Restore();
         }
     }
