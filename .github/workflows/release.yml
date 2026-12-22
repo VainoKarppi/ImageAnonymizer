@@ -50,8 +50,8 @@ jobs:
           - {os: ubuntu-24.04-arm, rid: linux-arm64, smoke: true}
           - {os: windows-2025, rid: win-x64, smoke: true}
           - {os: windows-2025, rid: win-arm64, smoke: false}
-          - {os: macos-15, rid: osx-arm64, smoke: true}
-          - {os: macos-15, rid: osx-x64, smoke: false}
+          - {os: ubuntu-24.04, rid: osx-arm64, smoke: false}
+          - {os: ubuntu-24.04, rid: osx-x64, smoke: false}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

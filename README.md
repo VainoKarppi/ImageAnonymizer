@@ -5,7 +5,7 @@ A small .NET 10 web app and API that blurs faces and license plates locally. It 
 ## Status
 
 [![Release](https://github.com/VainoKarppi/ImageAnonymizer/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/VainoKarppi/ImageAnonymizer/actions/workflows/release.yml)
-- Latest release: [v1.0.0](https://github.com/VainoKarppi/ImageAnonymizer/releases/tag/v1.0.0) — [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest).
+- Latest release: [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest).
 
 ## Run it
 
