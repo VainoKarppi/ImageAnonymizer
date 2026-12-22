@@ -4,6 +4,7 @@ using Microsoft.OpenApi;
 using SkiaSharp;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 var root = AppContext.BaseDirectory;
 var settingsPath = Path.Combine(root, "settings.json");
@@ -40,20 +41,24 @@ if (!File.Exists(settingsPath))
 
 settings.Validate();
 
+var modelsConfigPath = Path.Combine(root, "models.json");
+if (!File.Exists(modelsConfigPath))
+{
+    throw new InvalidDataException("Missing models.json");
+}
+
+var modelsConfig = JsonSerializer.Deserialize<ModelsConfig>(File.ReadAllText(modelsConfigPath), json)
+    ?? throw new InvalidDataException("Invalid models.json");
+modelsConfig.Validate();
+
 var models = Path.Combine(root, "models");
 Directory.CreateDirectory(models);
 
-using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-await Download(
-    "face_detection_yunet_2023mar.onnx",
-    "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-    null);
-await Download(
-    "plate_rtdetr.onnx",
-    "https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/resolve/aecb24a78e31cea03f59b83156d55dde84f20d94/plate_rtdetr.onnx",
-    null);
+using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(modelsConfig.DownloadTimeoutMinutes) };
+await Download(modelsConfig.Face);
+await Download(modelsConfig.Plate);
 
-using var detectors = new Detectors(models);
+using var detectors = new Detectors(models, modelsConfig.Face.File, modelsConfig.Plate.File);
 var builder = WebApplication.CreateBuilder(args.Where(x => x != "--skip").ToArray());
 var host = settings.Address.Contains(':') ? $"[{settings.Address}]" : settings.Address;
 builder.WebHost.UseUrls($"http://{host}:{settings.Port}");
@@ -240,31 +245,31 @@ static string Ask(string label, string fallback, Func<string, bool> isValid)
     }
 }
 
-async Task Download(string name, string url, string? hash)
+async Task Download(ModelSettings model)
 {
-    var path = Path.Combine(models, name);
+    var path = Path.Combine(models, model.File);
 
     if (File.Exists(path))
     {
-        if (hash is not null)
+        if (model.Sha256 is not null)
         {
             using var existing = File.OpenRead(path);
             var existingHash = Convert.ToHexString(
                 System.Security.Cryptography.SHA256.HashData(existing));
 
-            if (!existingHash.Equals(hash, StringComparison.OrdinalIgnoreCase))
+            if (!existingHash.Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException("Existing model checksum mismatch: " + name);
+                throw new InvalidDataException("Existing model checksum mismatch: " + model.File);
             }
         }
 
         return;
     }
 
-    Console.WriteLine($"Downloading {name}...");
+    Console.WriteLine($"Downloading {model.File}...");
     var temporaryPath = path + ".tmp";
 
-    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+    using (var response = await client.GetAsync(model.Url, HttpCompletionOption.ResponseHeadersRead))
     {
         response.EnsureSuccessStatusCode();
 
@@ -272,19 +277,66 @@ async Task Download(string name, string url, string? hash)
         await response.Content.CopyToAsync(file);
     }
 
-    if (hash is not null)
+    if (model.Sha256 is not null)
     {
         using var file = File.OpenRead(temporaryPath);
         var downloadedHash = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(file));
 
-        if (!downloadedHash.Equals(hash, StringComparison.OrdinalIgnoreCase))
+        if (!downloadedHash.Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Model checksum mismatch");
         }
     }
 
     File.Move(temporaryPath, path, true);
+}
+
+class ModelsConfig
+{
+    [JsonPropertyName("download_timeout_minutes")]
+    public int DownloadTimeoutMinutes { get; set; }
+
+    [JsonPropertyName("face")]
+    public ModelSettings Face { get; set; } = new();
+
+    [JsonPropertyName("plate")]
+    public ModelSettings Plate { get; set; } = new();
+
+    public void Validate()
+    {
+        if (DownloadTimeoutMinutes is < 1 or > 60)
+        {
+            throw new InvalidDataException("Invalid download_timeout_minutes in models.json");
+        }
+
+        Face.Validate("face");
+        Plate.Validate("plate");
+    }
+}
+
+class ModelSettings
+{
+    [JsonPropertyName("file")]
+    public string File { get; set; } = "";
+
+    [JsonPropertyName("url")]
+    public string Url { get; set; } = "";
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; set; }
+
+    public void Validate(string name)
+    {
+        if (string.IsNullOrWhiteSpace(File)
+            || Path.GetFileName(File) != File
+            || !Uri.TryCreate(Url, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https")
+            || Sha256 is not null && (Sha256.Length != 64 || !Sha256.All(Uri.IsHexDigit)))
+        {
+            throw new InvalidDataException($"Invalid {name} model settings in models.json");
+        }
+    }
 }
 
 class Settings

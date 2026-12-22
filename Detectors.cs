@@ -9,7 +9,7 @@ sealed class Detectors : IDisposable
     private readonly InferenceSession face;
     private readonly InferenceSession plate;
 
-    public Detectors(string path)
+    public Detectors(string path, string faceModel, string plateModel)
     {
         using var options = new Microsoft.ML.OnnxRuntime.SessionOptions
         {
@@ -17,12 +17,8 @@ sealed class Detectors : IDisposable
             InterOpNumThreads = 1
         };
 
-        face = new InferenceSession(
-            Path.Combine(path, "face_detection_yunet_2023mar.onnx"),
-            options);
-        plate = new InferenceSession(
-            Path.Combine(path, "plate_rtdetr.onnx"),
-            options);
+        face = new InferenceSession(Path.Combine(path, faceModel), options);
+        plate = new InferenceSession(Path.Combine(path, plateModel), options);
     }
 
     public void Dispose()

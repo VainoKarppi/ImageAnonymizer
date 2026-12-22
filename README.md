@@ -1,6 +1,6 @@
 # ImageAnonymizer
 
-A small .NET 10 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU, so you don’t need Python.
+A small .NET 10 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU.
 
 ## Run it
 
@@ -18,7 +18,7 @@ chmod +x ImageAnonymizer
 ./ImageAnonymizer
 ```
 
-The first launch downloads the models, so you’ll need internet access once. Change settings in `settings.json`, then restart the app. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
+The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums and the download timeout live in `models.json`. Change app settings in `settings.json`, then restart. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
 
 ## Publish
 

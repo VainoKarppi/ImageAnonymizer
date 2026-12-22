@@ -334,6 +334,76 @@
         width: 100%;
         height: 100%;
         object-fit: contain;
+        cursor: zoom-in;
+      }
+
+      .stage img:focus-visible {
+        outline: 3px solid #79bfb2;
+        outline-offset: -3px;
+      }
+
+      .lightbox {
+        width: min(92vw, 1200px);
+        max-width: 92vw;
+        max-height: 90vh;
+        padding: 0;
+        border: 0;
+        border-radius: 14px;
+        background: #0e1a22;
+        color: #edf5f7;
+        box-shadow: 0 24px 80px #0008;
+      }
+
+      .lightbox::backdrop {
+        background: #08131abf;
+      }
+
+      .lightbox-inner {
+        display: flex;
+        flex-direction: column;
+        max-height: 90vh;
+      }
+
+      .lightbox-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-bottom: 1px solid #ffffff20;
+      }
+
+      .lightbox-head h2 {
+        color: #edf5f7;
+        font-size: 14px;
+      }
+
+      .lightbox-close {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        place-items: center;
+        border: 1px solid #ffffff35;
+        border-radius: 8px;
+        background: #ffffff12;
+        color: white;
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      .lightbox-close:hover {
+        background: #ffffff24;
+      }
+
+      .lightbox-image {
+        display: block;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: calc(90vh - 53px);
+        margin: 0 auto;
+        object-fit: contain;
+        background: #0b141a;
       }
 
       .placeholder {
@@ -351,6 +421,37 @@
         display: block;
         margin-bottom: 4px;
         color: #54646f;
+      }
+
+      .progress {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 20px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .progress-track {
+        flex: 1;
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #e7edf0;
+      }
+
+      .progress-bar {
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--brand), #46a297);
+        transition: width .15s linear;
+      }
+
+      .progress-time {
+        min-width: 62px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
       }
 
       .status {
@@ -824,7 +925,13 @@
                   <b>No image selected</b>
                   Choose an image to begin.
                 </div>
-                <img id="original" alt="Original uploaded image" hidden>
+                <img
+                  id="original"
+                  alt="Original uploaded image"
+                  role="button"
+                  tabindex="0"
+                  aria-label="Open original image in large preview"
+                  hidden>
               </div>
             </div>
 
@@ -838,9 +945,30 @@
                   <b>Processed image</b>
                   Your result will appear here.
                 </div>
-                <img id="processed" alt="Anonymized result" hidden>
+                <img
+                  id="processed"
+                  alt="Anonymized result"
+                  role="button"
+                  tabindex="0"
+                  aria-label="Open processed image in large preview"
+                  hidden>
               </div>
             </div>
+          </div>
+
+          <div
+            class="progress"
+            id="progress"
+            role="progressbar"
+            aria-label="Image processing progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            hidden>
+            <div class="progress-track">
+              <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <span class="progress-time" id="progressTime">0 ms</span>
           </div>
 
           <div class="status" id="status" role="status" aria-live="polite">
@@ -952,6 +1080,20 @@
       </div>
     </section>
 
+    <dialog class="lightbox" id="lightbox" aria-labelledby="lightboxTitle">
+      <div class="lightbox-inner">
+        <div class="lightbox-head">
+          <h2 id="lightboxTitle">Image preview</h2>
+          <button
+            class="lightbox-close"
+            id="lightboxClose"
+            type="button"
+            aria-label="Close preview">×</button>
+        </div>
+        <img class="lightbox-image" id="lightboxImage" alt="">
+      </div>
+    </dialog>
+
     <script>
       'use strict';
 
@@ -1005,13 +1147,97 @@
       let busy = false;
       let maxBytes = 15 * 1024 * 1024;
       let settingsTouched = false;
+      let progressTimer = null;
+      let progressStartedAt = 0;
 
       const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+      function formatDuration(ms) {
+        return ms < 1000
+          ? Math.round(ms) + ' ms'
+          : (ms / 1000).toFixed(2) + ' s';
+      }
+
+      function updateProgress() {
+        const elapsedMs = performance.now() - progressStartedAt;
+        const percent = Math.min(95, 5 + 90 * (1 - Math.exp(-elapsedMs / 8000)));
+
+        $('progressBar').style.width = percent + '%';
+        $('progressTime').textContent = formatDuration(elapsedMs);
+        $('progress').setAttribute('aria-valuenow', Math.round(percent));
+      }
+
+      function startProgress() {
+        clearProgress();
+        progressStartedAt = performance.now();
+        $('progress').hidden = false;
+        $('progressBar').style.width = '5%';
+        $('progressTime').textContent = '0 ms';
+        updateProgress();
+        progressTimer = setInterval(updateProgress, 100);
+      }
+
+      function clearProgress() {
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+
+        $('progress').hidden = true;
+        $('progressBar').style.width = '0';
+        $('progressTime').textContent = '0 ms';
+        $('progress').setAttribute('aria-valuenow', '0');
+      }
+
+      function completeProgress(elapsedMs) {
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+
+        $('progress').hidden = false;
+        $('progressBar').style.width = '100%';
+        $('progressTime').textContent = formatDuration(elapsedMs);
+        $('progress').setAttribute('aria-valuenow', '100');
+      }
 
       function status(message, kind = '') {
         $('status').textContent = message;
         $('status').className = 'status' + (kind ? ' ' + kind : '');
       }
+
+      function openLightbox(image, title) {
+        if (!image || image.hidden || !image.getAttribute('src')) {
+          return;
+        }
+
+        $('lightboxImage').src = image.src;
+        $('lightboxImage').alt = image.alt;
+        $('lightboxTitle').textContent = title;
+        $('lightbox').showModal();
+      }
+
+      for (const [id, title] of [['original', 'Original image'], ['processed', 'Processed image']]) {
+        const image = $(id);
+
+        image.addEventListener('click', () => openLightbox(image, title));
+        image.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openLightbox(image, title);
+          }
+        });
+      }
+
+      $('lightboxClose').addEventListener('click', () => $('lightbox').close());
+      $('lightbox').addEventListener('click', event => {
+        if (event.target === $('lightbox')) {
+          $('lightbox').close();
+        }
+      });
+      $('lightbox').addEventListener('close', () => {
+        $('lightboxImage').removeAttribute('src');
+      });
 
       function clearResult() {
         if (resultUrl) {
@@ -1024,6 +1250,7 @@
         $('processedPlaceholder').hidden = false;
         $('processedMeta').textContent = '—';
         $('download').disabled = true;
+        clearProgress();
       }
 
       function hasTargets() {
@@ -1239,6 +1466,7 @@
         setBusy(true);
         status('Processing image on the server…');
         const startedAt = performance.now();
+        startProgress();
 
         try {
           const response = await fetch('./blur?' + params, {
@@ -1288,9 +1516,8 @@
             .map(([count, label]) => count + ' ' + label + (count === 1 ? '' : 's'))
             .join(' · ');
           const elapsedMs = performance.now() - startedAt;
-          const elapsedTime = elapsedMs < 1000
-            ? Math.round(elapsedMs) + ' ms'
-            : (elapsedMs / 1000).toFixed(2) + ' s';
+          const elapsedTime = formatDuration(elapsedMs);
+          completeProgress(elapsedMs);
 
           status(
             message + ' masked. Completed in ' + elapsedTime + '. Review the result before sharing.',
