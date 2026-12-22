@@ -1,0 +1,106 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_RELEASES == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          latest=$(git tag --merged HEAD --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
+          if [ -n "$latest" ] && [ "$(git rev-list -n1 "$latest")" = "$sha" ]; then
+            if gh release view "$latest" >/dev/null 2>&1; then exit 0; fi
+            version=$latest
+          elif [ -z "$latest" ]; then version=v1.0.0
+          else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            version="v$major.$minor.$((patch+1))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  package:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, rid: linux-x64, smoke: true}
+          - {os: ubuntu-24.04-arm, rid: linux-arm64, smoke: true}
+          - {os: windows-2025, rid: win-x64, smoke: true}
+          - {os: windows-2025, rid: win-arm64, smoke: false}
+          - {os: macos-15, rid: osx-arm64, smoke: true}
+          - {os: macos-15, rid: osx-x64, smoke: false}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: ./Publish.ps1 -Runtime ${{ matrix.rid }} -Version ('${{ needs.plan.outputs.version }}'.TrimStart('v'))
+      - if: matrix.smoke
+        run: python tests/smoke.py publish/${{ matrix.rid }}
+      - shell: pwsh
+        run: |
+          $rid = '${{ matrix.rid }}'
+          New-Item -ItemType Directory -Force assets | Out-Null
+          if ($rid.StartsWith('win-')) {
+            Compress-Archive -Path "publish/$rid/*" -DestinationPath "assets/ImageAnonymizer-$rid.zip"
+          } else {
+            chmod +x "publish/$rid/ImageAnonymizer"
+            tar -czf "assets/ImageAnonymizer-$rid.tar.gz" -C "publish/$rid" .
+            if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: assets/*
+          if-no-files-found: error
+  release:
+    needs: [plan, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum ImageAnonymizer-* > SHA256SUMS.txt)
+          gh release create "$VERSION" assets/* --target "$SHA" --title "ImageAnonymizer $VERSION" --generate-notes

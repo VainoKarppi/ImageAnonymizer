@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+settings.json
+models/
+*.tmp
+.vs/
+.idea/
+TestResults/
+__pycache__/

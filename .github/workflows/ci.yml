@@ -1,0 +1,54 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, rid: linux-x64}
+          - {os: ubuntu-24.04-arm, rid: linux-arm64}
+          - {os: windows-2025, rid: win-x64}
+          - {os: macos-15, rid: osx-arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore and audit
+        run: dotnet restore -r ${{ matrix.rid }} -p:NuGetAudit=true -p:NuGetAuditMode=all '-p:WarningsAsErrors=NU1903%3BNU1904'
+      - name: Publish
+        shell: pwsh
+        run: ./Publish.ps1 -Runtime ${{ matrix.rid }}
+      - name: Integration tests
+        run: python tests/smoke.py publish/${{ matrix.rid }}
+  cross-publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - shell: pwsh
+        run: ./Publish.ps1
+  required:
+    name: Required checks
+    if: always()
+    needs: [verify, cross-publish]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          VERIFY: ${{ needs.verify.result }}
+          PUBLISH: ${{ needs.cross-publish.result }}
+        run: test "$VERIFY" = success && test "$PUBLISH" = success
