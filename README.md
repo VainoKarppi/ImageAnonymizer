@@ -2,6 +2,11 @@
 
 A small .NET 10 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU.
 
+## Status
+
+- Tests: **test passed** locally with `tests/smoke.py` and `tests/examples.py`. [CI](https://github.com/VainoKarppi/ImageAnonymizer/actions/workflows/ci.yml) runs both suites on Linux x64/ARM64, Windows x64 and macOS ARM64.
+- Latest release: none published yet — see [Releases](https://github.com/VainoKarppi/ImageAnonymizer/releases). Once published, the latest release is at [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest).
+
 ## Run it
 
 Run the executable. On first launch you’ll be asked a few setup questions; press Enter to accept the defaults. Use `--skip` to skip those questions.
@@ -18,11 +23,11 @@ chmod +x ImageAnonymizer
 ./ImageAnonymizer
 ```
 
-The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums and the download timeout live in `models.json`. Change app settings in `settings.json`, then restart. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
+The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. Change app settings in `settings.json`, then restart. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
 
 ## Publish
 
-Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, or `-SelfContained` to include .NET. Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and `models/`.
+Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, or `-SelfContained` to include .NET. Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and downloaded model files.
 
 ## API
 
@@ -46,14 +51,15 @@ Install the ASP.NET Core 10 runtime and extract a Linux release. Then run `sudo 
 
 ## Test it
 
-Publish a target and run the smoke test:
+Publish a target and run both integration suites:
 
 ```sh
 ./Publish.ps1 -Runtime linux-arm64
 python tests/smoke.py publish/linux-arm64
+python tests/examples.py publish/linux-arm64
 ```
 
-This checks startup, routes, a blank-image run, output size and bad options. It doesn’t measure detection accuracy.
+`tests/smoke.py` checks startup, routes, output format and size, and bad options on a synthetic image. `tests/examples.py` submits the images in `examples/` and asserts positive face and plate detections. Neither is an accuracy benchmark.
 
 ## Maintaining releases
 

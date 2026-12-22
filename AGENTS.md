@@ -1,0 +1,31 @@
+# AGENTS.md
+
+## Project
+.NET 10 ASP.NET Core app/API (`Program.cs`, `Detectors.cs`, `ImageOps.cs`, `ApiDocs.cs`) with a static UI in `web/`. Models are configured in `models.json` and downloaded at startup. Python integration tests live in `tests/`.
+
+## Build and test (required before finishing)
+From the repo root:
+
+```powershell
+./Publish.ps1 -Runtime win-x64
+python tests/smoke.py publish/win-x64
+python tests/examples.py publish/win-x64
+```
+
+- `smoke.py`: startup, routes, option validation, PNG size/headers on a synthetic image.
+- `examples.py`: real inference on `examples/*.png`; asserts faces/plates are found.
+- Both copy `publish/<rid>` to a temp folder. First run downloads the models; later runs reuse copies already in the publish folder.
+- CI (`.github/workflows/ci.yml`) runs both suites on linux-x64, linux-arm64, win-x64 and osx-arm64. On Linux use `-Runtime linux-x64` and the matching publish path.
+
+## Manual UI check
+Run the published executable with `--skip`, open `http://127.0.0.1:5088/` and `/docs`, upload an `examples/` image, and check the masked result and `X-Faces-Detected` / `X-Plates-Detected` headers. `POST /blur?faces=false&plates=false` must return 422.
+
+## Models
+- `models.json` `path` is absolute or relative to the app folder (default `./`).
+- `face` and `plate` are ordered lists: index 0 is preferred; later entries are fallbacks when download, model load or inference fails. Published config must contain only production models; do not add backup models.
+- To test fallback, temporarily add a missing/invalid model as the first entry in a copy of `models.json`, verify the next model runs, then restore the file.
+
+## Rules
+- Never commit `settings.json`, `publish/`, `bin/`, `obj/` or downloaded `*.onnx` files.
+- Keep `ApiDocs.cs`, `web/index.html` docs and `README.md` in sync when changing routes or options.
+- On failure, report the exact command, output and whether the models downloaded successfully.

@@ -66,7 +66,9 @@ jobs:
       - shell: pwsh
         run: ./Publish.ps1 -Runtime ${{ matrix.rid }} -Version ('${{ needs.plan.outputs.version }}'.TrimStart('v'))
       - if: matrix.smoke
-        run: python tests/smoke.py publish/${{ matrix.rid }}
+        run: |
+          python tests/smoke.py publish/${{ matrix.rid }}
+          python tests/examples.py publish/${{ matrix.rid }}
       - shell: pwsh
         run: |
           $rid = '${{ matrix.rid }}'

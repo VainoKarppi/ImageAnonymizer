@@ -1,21 +1,60 @@
 #!/usr/bin/env bash
+#
+# Installs ImageAnonymizer as a systemd service.
+#
+# Run from an extracted Linux release folder:
+#   sudo bash deploy/install-service.sh
+#
+# The service runs as the "imageanonymizer" user from /opt/imageanonymizer.
+# Existing settings.json and downloaded model files are kept; other release files are replaced.
+
 set -euo pipefail
-# Run from a Linux release folder; installs a dedicated system service.
-[[ $EUID == 0 ]] || { echo 'Run with sudo'; exit 1; }
+
+SERVICE_NAME=imageanonymizer
+SERVICE_USER=imageanonymizer
+INSTALL_DIR=/opt/imageanonymizer
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+
+# The script lives in deploy/, so the release folder is one level up.
 cd -- "$(dirname -- "$0")/.."
-command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.' || { echo 'Install ASP.NET Core Runtime 10 first.'; exit 1; }
-[[ -f ImageAnonymizer && -f ImageAnonymizer.dll ]] || { echo 'Run from an extracted Linux release.'; exit 1; }
-getent passwd imageanonymizer >/dev/null || useradd --system --user-group --home-dir /opt/imageanonymizer --shell /usr/sbin/nologin imageanonymizer
-systemctl stop imageanonymizer.service 2>/dev/null || true
-install -d -m 0755 /opt/imageanonymizer
+
+if [[ $EUID -ne 0 ]]; then
+    fail 'Run with sudo.'
+fi
+
+if ! command -v dotnet >/dev/null ||
+   ! dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.'; then
+    fail 'Install ASP.NET Core Runtime 10 first.'
+fi
+
+if [[ ! -f ImageAnonymizer || ! -f ImageAnonymizer.dll ]]; then
+    fail 'Run from an extracted Linux release.'
+fi
+
+if ! getent passwd "$SERVICE_USER" >/dev/null; then
+    useradd --system --user-group --home-dir "$INSTALL_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+
+systemctl stop "${SERVICE_NAME}.service" 2>/dev/null || true
+install -d -m 0755 "$INSTALL_DIR"
+
 # Keep existing settings and models; copy release files only.
 for item in *; do
-  case "$item" in settings.json|models) continue;; esac
-  cp -a -- "$item" /opt/imageanonymizer/
+    case "$item" in
+        settings.json|models) continue ;;
+    esac
+    cp -a -- "$item" "$INSTALL_DIR/"
 done
-chmod +x /opt/imageanonymizer/ImageAnonymizer
-chown -R imageanonymizer:imageanonymizer /opt/imageanonymizer
-cat > /etc/systemd/system/imageanonymizer.service <<'UNIT'
+
+chmod +x "$INSTALL_DIR/ImageAnonymizer"
+chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR"
+
+cat > "$UNIT_FILE" <<'UNIT'
 [Unit]
 Description=ImageAnonymizer
 After=network-online.target
@@ -35,6 +74,7 @@ ReadWritePaths=/opt/imageanonymizer
 [Install]
 WantedBy=multi-user.target
 UNIT
+
 systemctl daemon-reload
-systemctl enable --now imageanonymizer.service
-systemctl status imageanonymizer.service --no-pager || true
+systemctl enable --now "${SERVICE_NAME}.service"
+systemctl status "${SERVICE_NAME}.service" --no-pager || true

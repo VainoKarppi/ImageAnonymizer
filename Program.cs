@@ -51,14 +51,14 @@ var modelsConfig = JsonSerializer.Deserialize<ModelsConfig>(File.ReadAllText(mod
     ?? throw new InvalidDataException("Invalid models.json");
 modelsConfig.Validate();
 
-var models = Path.Combine(root, "models");
-Directory.CreateDirectory(models);
+var modelDirectory = modelsConfig.ResolveDirectory(root);
+Directory.CreateDirectory(modelDirectory);
 
 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(modelsConfig.DownloadTimeoutMinutes) };
-await Download(modelsConfig.Face);
-await Download(modelsConfig.Plate);
+var faceModels = await PrepareModels(modelsConfig.Face, "face");
+var plateModels = await PrepareModels(modelsConfig.Plate, "plate");
 
-using var detectors = new Detectors(models, modelsConfig.Face.File, modelsConfig.Plate.File);
+using var detectors = new Detectors(faceModels, plateModels);
 var builder = WebApplication.CreateBuilder(args.Where(x => x != "--skip").ToArray());
 var host = settings.Address.Contains(':') ? $"[{settings.Address}]" : settings.Address;
 builder.WebHost.UseUrls($"http://{host}:{settings.Port}");
@@ -245,51 +245,80 @@ static string Ask(string label, string fallback, Func<string, bool> isValid)
     }
 }
 
-async Task Download(ModelSettings model)
+async Task<List<string>> PrepareModels(List<ModelSettings> candidates, string kind)
 {
-    var path = Path.Combine(models, model.File);
+    var ready = new List<string>();
 
+    foreach (var model in candidates)
+    {
+        var path = Path.Combine(modelDirectory, model.File);
+
+        try
+        {
+            await Download(model, path);
+            ready.Add(path);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"Could not prepare {kind} model {model.File}: {exception.Message}");
+        }
+    }
+
+    if (ready.Count == 0)
+    {
+        throw new InvalidDataException($"No usable {kind} model in models.json");
+    }
+
+    return ready;
+}
+
+async Task Download(ModelSettings model, string path)
+{
     if (File.Exists(path))
     {
-        if (model.Sha256 is not null)
-        {
-            using var existing = File.OpenRead(path);
-            var existingHash = Convert.ToHexString(
-                System.Security.Cryptography.SHA256.HashData(existing));
-
-            if (!existingHash.Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("Existing model checksum mismatch: " + model.File);
-            }
-        }
-
+        VerifyChecksum(path, model);
         return;
     }
 
     Console.WriteLine($"Downloading {model.File}...");
     var temporaryPath = path + ".tmp";
 
-    using (var response = await client.GetAsync(model.Url, HttpCompletionOption.ResponseHeadersRead))
+    try
     {
-        response.EnsureSuccessStatusCode();
-
-        await using var file = File.Create(temporaryPath);
-        await response.Content.CopyToAsync(file);
-    }
-
-    if (model.Sha256 is not null)
-    {
-        using var file = File.OpenRead(temporaryPath);
-        var downloadedHash = Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(file));
-
-        if (!downloadedHash.Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
+        using (var response = await client.GetAsync(model.Url, HttpCompletionOption.ResponseHeadersRead))
         {
-            throw new InvalidDataException("Model checksum mismatch");
+            response.EnsureSuccessStatusCode();
+
+            await using var file = File.Create(temporaryPath);
+            await response.Content.CopyToAsync(file);
+        }
+
+        VerifyChecksum(temporaryPath, model);
+        File.Move(temporaryPath, path, true);
+    }
+    finally
+    {
+        if (File.Exists(temporaryPath))
+        {
+            File.Delete(temporaryPath);
         }
     }
+}
 
-    File.Move(temporaryPath, path, true);
+static void VerifyChecksum(string path, ModelSettings model)
+{
+    if (model.Sha256 is null)
+    {
+        return;
+    }
+
+    using var file = File.OpenRead(path);
+    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
+
+    if (!hash.Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidDataException("Model checksum mismatch: " + model.File);
+    }
 }
 
 class ModelsConfig
@@ -297,11 +326,22 @@ class ModelsConfig
     [JsonPropertyName("download_timeout_minutes")]
     public int DownloadTimeoutMinutes { get; set; }
 
+    [JsonPropertyName("path")]
+    public string ModelPath { get; set; } = "./";
+
     [JsonPropertyName("face")]
-    public ModelSettings Face { get; set; } = new();
+    public List<ModelSettings> Face { get; set; } = [];
 
     [JsonPropertyName("plate")]
-    public ModelSettings Plate { get; set; } = new();
+    public List<ModelSettings> Plate { get; set; } = [];
+
+    public string ResolveDirectory(string root)
+    {
+        var path = Path.IsPathFullyQualified(ModelPath)
+            ? ModelPath
+            : Path.Combine(root, ModelPath);
+        return Path.GetFullPath(path);
+    }
 
     public void Validate()
     {
@@ -310,8 +350,31 @@ class ModelsConfig
             throw new InvalidDataException("Invalid download_timeout_minutes in models.json");
         }
 
-        Face.Validate("face");
-        Plate.Validate("plate");
+        if (string.IsNullOrWhiteSpace(ModelPath))
+        {
+            throw new InvalidDataException("Invalid path in models.json");
+        }
+
+        ValidateModels(Face, "face");
+        ValidateModels(Plate, "plate");
+    }
+
+    private static void ValidateModels(List<ModelSettings> models, string name)
+    {
+        if (models is null || models.Count == 0)
+        {
+            throw new InvalidDataException($"No {name} models in models.json");
+        }
+
+        for (int i = 0; i < models.Count; i++)
+        {
+            if (models[i] is null)
+            {
+                throw new InvalidDataException($"Invalid {name}[{i}] model settings in models.json");
+            }
+
+            models[i].Validate($"{name}[{i}]");
+        }
     }
 }
 

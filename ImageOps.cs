@@ -66,7 +66,8 @@ static class ImageOps
                 break;
         }
 
-        canvas.DrawBitmap(raw, 0, 0);
+        var sampling = new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None);
+        canvas.DrawBitmap(raw, 0, 0, sampling);
         return result;
     }
 }

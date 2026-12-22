@@ -32,7 +32,9 @@ jobs:
         shell: pwsh
         run: ./Publish.ps1 -Runtime ${{ matrix.rid }}
       - name: Integration tests
-        run: python tests/smoke.py publish/${{ matrix.rid }}
+        run: |
+          python tests/smoke.py publish/${{ matrix.rid }}
+          python tests/examples.py publish/${{ matrix.rid }}
   cross-publish:
     runs-on: ubuntu-24.04
     steps:

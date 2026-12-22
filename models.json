@@ -1,13 +1,18 @@
 {
   "download_timeout_minutes": 5,
-  "face": {
-    "file": "face_detection_yunet_2023mar.onnx",
-    "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-    "sha256": null
-  },
-  "plate": {
-    "file": "plate_rtdetr.onnx",
-    "url": "https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/resolve/aecb24a78e31cea03f59b83156d55dde84f20d94/plate_rtdetr.onnx",
-    "sha256": null
-  }
+  "path": "./",
+  "face": [
+    {
+      "file": "face_detection_yunet_2023mar.onnx",
+      "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "sha256": null
+    }
+  ],
+  "plate": [
+    {
+      "file": "plate_rtdetr.onnx",
+      "url": "https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/resolve/aecb24a78e31cea03f59b83156d55dde84f20d94/plate_rtdetr.onnx",
+      "sha256": null
+    }
+  ]
 }

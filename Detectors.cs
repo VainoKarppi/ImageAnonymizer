@@ -6,19 +6,13 @@ record Box(float X, float Y, float W, float H, float Score);
 
 sealed class Detectors : IDisposable
 {
-    private readonly InferenceSession face;
-    private readonly InferenceSession plate;
+    private readonly ModelPool face;
+    private readonly ModelPool plate;
 
-    public Detectors(string path, string faceModel, string plateModel)
+    public Detectors(IReadOnlyList<string> faceModels, IReadOnlyList<string> plateModels)
     {
-        using var options = new Microsoft.ML.OnnxRuntime.SessionOptions
-        {
-            IntraOpNumThreads = 2,
-            InterOpNumThreads = 1
-        };
-
-        face = new InferenceSession(Path.Combine(path, faceModel), options);
-        plate = new InferenceSession(Path.Combine(path, plateModel), options);
+        face = new ModelPool("face", faceModels);
+        plate = new ModelPool("plate", plateModels);
     }
 
     public void Dispose()
@@ -60,10 +54,13 @@ sealed class Detectors : IDisposable
         return tensor;
     }
 
-    public List<Box> Faces(SKBitmap image, float confidence)
+    public List<Box> Faces(SKBitmap image, float confidence) =>
+        face.Run(session => Faces(session, image, confidence));
+
+    private static List<Box> Faces(InferenceSession session, SKBitmap image, float confidence)
     {
         // YuNet fixed input dimensions if declared, otherwise padded dynamic dimensions.
-        var input = face.InputMetadata.First();
+        var input = session.InputMetadata.First();
         var dimensions = input.Value.Dimensions;
         var scale = Math.Min(1, 1280.0 / Math.Max(image.Width, image.Height));
 
@@ -78,7 +75,7 @@ sealed class Detectors : IDisposable
         int resizedWidth = Math.Max(1, (int)Math.Round(image.Width * scale));
         int resizedHeight = Math.Max(1, (int)Math.Round(image.Height * scale));
 
-        using var output = face.Run(new[]
+        using var output = session.Run(new[]
         {
             NamedOnnxValue.CreateFromTensor(
                 input.Key,
@@ -136,9 +133,12 @@ sealed class Detectors : IDisposable
         return Nms(boxes, .3f);
     }
 
-    public List<Box> Plates(SKBitmap image, float confidence)
+    public List<Box> Plates(SKBitmap image, float confidence) =>
+        plate.Run(session => Plates(session, image, confidence));
+
+    private static List<Box> Plates(InferenceSession session, SKBitmap image, float confidence)
     {
-        using var output = plate.Run(new[]
+        using var output = session.Run(new[]
         {
             NamedOnnxValue.CreateFromTensor(
                 "pixel_values",
@@ -284,6 +284,72 @@ sealed class Detectors : IDisposable
             canvas.ClipRect(rect);
             canvas.DrawBitmap(region, x, y, paint);
             canvas.Restore();
+        }
+    }
+}
+
+sealed class ModelPool : IDisposable
+{
+    private readonly string kind;
+    private readonly List<(string Path, InferenceSession Session)> models = [];
+
+    public ModelPool(string kind, IReadOnlyList<string> paths)
+    {
+        this.kind = kind;
+        using var options = new Microsoft.ML.OnnxRuntime.SessionOptions
+        {
+            IntraOpNumThreads = 2,
+            InterOpNumThreads = 1
+        };
+
+        foreach (var path in paths)
+        {
+            try
+            {
+                models.Add((path, new InferenceSession(path, options)));
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"Skipping {kind} model {path}: {exception.Message}");
+            }
+        }
+
+        if (models.Count == 0)
+        {
+            throw new InvalidDataException($"No usable {kind} model");
+        }
+    }
+
+    public T Run<T>(Func<InferenceSession, T> run)
+    {
+        Exception? lastError = null;
+
+        while (models.Count > 0)
+        {
+            var model = models[0];
+
+            try
+            {
+                return run(model.Session);
+            }
+            catch (Exception exception)
+            {
+                lastError = exception;
+                Console.Error.WriteLine(
+                    $"Detector {kind} model {model.Path} failed; trying next model: {exception.Message}");
+                model.Session.Dispose();
+                models.RemoveAt(0);
+            }
+        }
+
+        throw new InvalidOperationException($"All {kind} models failed", lastError);
+    }
+
+    public void Dispose()
+    {
+        foreach (var model in models)
+        {
+            model.Session.Dispose();
         }
     }
 }
