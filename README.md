@@ -25,6 +25,23 @@ chmod +x ImageAnonymizer
 
 The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. Change app settings in `settings.json`, then restart. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
 
+### HTTPS
+
+Set `Https` to `true` in `settings.json` to serve the app over HTTPS on the configured `Port` instead of HTTP:
+
+```json
+{
+  "Https": true,
+  "CertificatePath": "C:\\certs\\imageanonymizer.pfx",
+  "CertificatePassword": "secret"
+}
+```
+
+- Without `CertificatePath`, Kestrel uses the ASP.NET Core development certificate (create it with `dotnet dev-certs https`).
+- `CertificatePath` accepts a PFX/P12 file (with optional `CertificatePassword`), or a PEM/CRT file. For a PEM certificate with a separate private key, also set `CertificateKeyPath`; a combined PEM file containing both can use `CertificatePath` alone.
+- Certificate paths are resolved from the app folder unless absolute. Publishing removes extra files from the publish folder, so prefer an absolute path outside it.
+- When HTTPS is enabled, use `https://` in the web app, `/docs`, `/swagger` and API URLs.
+
 ## Publish
 
 Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, or `-SelfContained` to include .NET. Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and downloaded model files.
@@ -43,7 +60,7 @@ Useful options: `mode` (`blur`, `pixelate`, `solid`), `face_confidence` (0.1–1
 
 ## Stay safe
 
-The app listens on localhost by default and has no login. Don’t put it directly on the internet—use an HTTPS reverse proxy with authentication. Detectors can miss people or plates, so check every result. Solid masks are safest for sensitive images.
+The app listens on localhost by default and has no login. Built-in HTTPS (see [HTTPS](#https)) encrypts traffic but does not add authentication; don’t put it directly on the internet—use an HTTPS reverse proxy with authentication. Detectors can miss people or plates, so check every result. Solid masks are safest for sensitive images.
 
 ## Linux service
 

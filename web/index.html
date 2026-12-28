@@ -1022,6 +1022,10 @@
               UI defaults, <code>/openapi.json</code> provides the schema, and
               <code>/swagger</code> opens the API explorer.
             </p>
+            <p>
+              Set <code>Https</code> to <code>true</code> in <code>settings.json</code> to serve
+              these routes over HTTPS on the same port.
+            </p>
           </section>
 
           <section id="parameters">
@@ -1068,8 +1072,9 @@
             <p>
               Images must be JPEG, PNG or WebP, under 15 MiB and 24 megapixels. Processing stays on
               the server, and output PNGs contain no original metadata. There is no built-in
-              authentication, so use a trusted network. Detectors can miss targets—check each
-              result before sharing, and prefer solid masks for sensitive images.
+              authentication, so use a trusted network; optional HTTPS encrypts traffic but does
+              not add login. Detectors can miss targets—check each result before sharing, and
+              prefer solid masks for sensitive images.
             </p>
             <p>
               Original code is MIT licensed. See <code>LICENSE</code> and <code>THIRD-PARTY.md</code>

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 using SkiaSharp;
 using System.Globalization;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -32,6 +33,20 @@ if (!File.Exists(settingsPath))
         settings.PlateConfidence = float.Parse(Ask("Plate confidence", "0.5", ValidPlateConfidence), CultureInfo.InvariantCulture);
         settings.Faces = Ask("Enable faces (y/n)", "y", x => x is "y" or "n") == "y";
         settings.Plates = Ask("Enable plates (y/n)", "y", x => x is "y" or "n") == "y";
+        settings.Https = Ask("Enable HTTPS (y/n)", "n", x => x is "y" or "n") == "y";
+
+        if (settings.Https)
+        {
+            var certificate = Ask("HTTPS certificate path (PFX/PEM, empty for development certificate)", "", _ => true);
+            settings.CertificatePath = string.IsNullOrWhiteSpace(certificate) ? null : certificate;
+            if (settings.CertificatePath is not null)
+            {
+                var key = Ask("HTTPS certificate key path (optional, for separate PEM key)", "", _ => true);
+                settings.CertificateKeyPath = string.IsNullOrWhiteSpace(key) ? null : key;
+                var password = Ask("HTTPS certificate password (optional)", "", _ => true);
+                settings.CertificatePassword = string.IsNullOrEmpty(password) ? null : password;
+            }
+        }
     }
 
     settings.Validate();
@@ -40,6 +55,19 @@ if (!File.Exists(settingsPath))
 }
 
 settings.Validate();
+
+var certificatePath = settings.Https ? ResolveOptionalPath(root, settings.CertificatePath) : null;
+var certificateKeyPath = settings.Https ? ResolveOptionalPath(root, settings.CertificateKeyPath) : null;
+
+if (certificatePath is not null && !File.Exists(certificatePath))
+{
+    throw new InvalidDataException("HTTPS certificate file not found: " + certificatePath);
+}
+
+if (certificateKeyPath is not null && !File.Exists(certificateKeyPath))
+{
+    throw new InvalidDataException("HTTPS certificate key file not found: " + certificateKeyPath);
+}
 
 var modelsConfigPath = Path.Combine(root, "models.json");
 if (!File.Exists(modelsConfigPath))
@@ -61,10 +89,20 @@ var plateModels = await PrepareModels(modelsConfig.Plate, "plate");
 using var detectors = new Detectors(faceModels, plateModels);
 var builder = WebApplication.CreateBuilder(args.Where(x => x != "--skip").ToArray());
 var host = settings.Address.Contains(':') ? $"[{settings.Address}]" : settings.Address;
-builder.WebHost.UseUrls($"http://{host}:{settings.Port}");
+var scheme = settings.Https ? "https" : "http";
+builder.WebHost.UseUrls($"{scheme}://{host}:{settings.Port}");
 
 long limit = settings.MaxUploadMiB * 1024L * 1024;
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = limit + 65536);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = limit + 65536;
+
+    if (certificatePath is not null)
+    {
+        options.ConfigureHttpsDefaults(https =>
+            https.ServerCertificate = LoadHttpsCertificate(certificatePath, certificateKeyPath, settings.CertificatePassword));
+    }
+});
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = limit + 65536);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -321,6 +359,33 @@ static void VerifyChecksum(string path, ModelSettings model)
     }
 }
 
+static string? ResolveOptionalPath(string root, string? path) =>
+    string.IsNullOrWhiteSpace(path)
+        ? null
+        : Path.GetFullPath(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
+
+static X509Certificate2 LoadHttpsCertificate(string path, string? keyPath, string? password)
+{
+    X509Certificate2 certificate;
+
+    if (Path.GetExtension(path).ToLowerInvariant() is ".pem" or ".crt")
+    {
+        certificate = X509Certificate2.CreateFromPemFile(path, keyPath ?? path);
+    }
+    else
+    {
+        certificate = X509CertificateLoader.LoadPkcs12FromFile(path, password);
+    }
+
+    if (!certificate.HasPrivateKey)
+    {
+        certificate.Dispose();
+        throw new InvalidDataException("HTTPS certificate has no private key: " + path);
+    }
+
+    return certificate;
+}
+
 class ModelsConfig
 {
     [JsonPropertyName("download_timeout_minutes")]
@@ -406,6 +471,10 @@ class Settings
 {
     public string Address { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 5088;
+    public bool Https { get; set; }
+    public string? CertificatePath { get; set; }
+    public string? CertificateKeyPath { get; set; }
+    public string? CertificatePassword { get; set; }
     public int MaxResolution { get; set; } = 1440;
     public int MaxUploadMiB { get; set; } = 15;
     public float FaceConfidence { get; set; } = .7f;
@@ -417,6 +486,7 @@ class Settings
     {
         if (!System.Net.IPAddress.TryParse(Address, out _)
             || Port is < 1 or > 65535
+            || Https && string.IsNullOrWhiteSpace(CertificatePath) && !string.IsNullOrWhiteSpace(CertificateKeyPath)
             || MaxResolution is < 0 or > 8192
             || MaxUploadMiB is < 1 or > 100
             || !(FaceConfidence is >= .1f and <= 1f)

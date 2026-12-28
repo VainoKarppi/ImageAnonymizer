@@ -11,7 +11,8 @@ EXPECTED = {
     'example-plates-multi-lane-traffic.png': (0, 1),
 }
 
-with server(sys.argv[1]) as base:
+with server(sys.argv[1]) as s:
+    base = s.base
     examples = pathlib.Path(__file__).resolve().parent.parent / 'examples'
     for name, (min_faces, min_plates) in EXPECTED.items():
         path = examples / name

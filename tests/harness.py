@@ -1,5 +1,5 @@
 """Shared helpers for integration tests: start a published app on an ephemeral port."""
-import contextlib, json, os, pathlib, shutil, socket, struct, subprocess, tempfile, time, urllib.request, zlib
+import contextlib, json, os, pathlib, shutil, socket, ssl, struct, subprocess, tempfile, time, urllib.request, zlib
 
 
 def png(width, height):
@@ -12,7 +12,7 @@ def png(width, height):
             + chunk(b'IEND', b''))
 
 
-def post_image(base, image_bytes, filename, query, content_type='image/png'):
+def post_image(base, image_bytes, filename, query, content_type='image/png', context=None):
     boundary = 'test-boundary'
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
             f'Content-Type: {content_type}\r\n\r\n'.encode()
@@ -22,7 +22,17 @@ def post_image(base, image_bytes, filename, query, content_type='image/png'):
         base + '/blur?' + query,
         body,
         {'Content-Type': f'multipart/form-data; boundary={boundary}'})
-    return urllib.request.urlopen(request, timeout=300)
+    return urllib.request.urlopen(request, timeout=300, context=context)
+
+
+class Server:
+    def __init__(self, base, restart):
+        self.base = base
+        self._restart = restart
+
+    def restart(self, https=False):
+        self.base = self._restart(https)
+        return self.base
 
 
 @contextlib.contextmanager
@@ -46,26 +56,49 @@ def server(app_dir):
             time.sleep(.3)
             proc.terminate()
             proc.wait(timeout=20)
+            proc = None
             settings = json.loads((root / 'settings.json').read_text())
             assert settings['MaxResolution'] == 1440 and settings['Faces'] and settings['Plates']
-            with socket.socket() as sock:
-                sock.bind(('127.0.0.1', 0))
-                port = sock.getsockname()[1]
-            settings['Port'] = port
-            (root / 'settings.json').write_text(json.dumps(settings))
-            proc = subprocess.Popen([str(exe), '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
-            base = f'http://127.0.0.1:{port}'
-            deadline = time.monotonic() + 360
-            while True:
-                if proc.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError('Startup failed')
-                try:
-                    with urllib.request.urlopen(base + '/health', timeout=2) as response:
-                        if json.load(response)['status'] == 'ok':
-                            break
-                except OSError:
-                    time.sleep(1)
-            yield base
+            assert not settings.get('Https', False)
+
+            def launch(https):
+                nonlocal proc
+                if proc is not None and proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=20)
+                settings = json.loads((root / 'settings.json').read_text())
+                with socket.socket() as sock:
+                    sock.bind(('127.0.0.1', 0))
+                    settings['Port'] = sock.getsockname()[1]
+                settings['Https'] = https
+                if https:
+                    cert = pathlib.Path(temp) / 'test-cert.pfx'
+                    if not cert.exists():
+                        subprocess.run(
+                            ['dotnet', 'dev-certs', 'https', '--export-path', str(cert), '--password', 'test'],
+                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    settings['CertificatePath'] = str(cert)
+                    settings['CertificatePassword'] = 'test'
+                    context = ssl._create_unverified_context()
+                else:
+                    settings.pop('CertificatePath', None)
+                    settings.pop('CertificatePassword', None)
+                    context = None
+                (root / 'settings.json').write_text(json.dumps(settings))
+                proc = subprocess.Popen([str(exe), '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+                base = f'{"https" if https else "http"}://127.0.0.1:{settings["Port"]}'
+                deadline = time.monotonic() + 360
+                while True:
+                    if proc.poll() is not None or time.monotonic() > deadline:
+                        raise RuntimeError('Startup failed')
+                    try:
+                        with urllib.request.urlopen(base + '/health', timeout=2, context=context) as response:
+                            if json.load(response)['status'] == 'ok':
+                                return base
+                    except OSError:
+                        time.sleep(1)
+
+            yield Server(launch(False), launch)
         finally:
             if proc is not None and proc.poll() is None:
                 proc.terminate()

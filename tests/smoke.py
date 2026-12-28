@@ -1,8 +1,9 @@
 """Real model inference smoke tests; synthetic image, not an accuracy benchmark."""
-import struct, sys, urllib.error, urllib.request
+import ssl, struct, sys, urllib.error, urllib.request
 from harness import png, post_image, server
 
-with server(sys.argv[1]) as base:
+with server(sys.argv[1]) as s:
+    base = s.base
     for path in ('/', '/docs', '/config', '/openapi.json', '/swagger/index.html'):
         with urllib.request.urlopen(base + path, timeout=15) as response:
             assert response.status == 200
@@ -21,4 +22,12 @@ with server(sys.argv[1]) as base:
         raise AssertionError('Expected rejection')
     except urllib.error.HTTPError as error:
         assert error.code == 422
+
+    base = s.restart(https=True)
+    context = ssl._create_unverified_context()
+    with urllib.request.urlopen(base + '/health', timeout=15, context=context) as response:
+        assert response.status == 200
+    with post_image(base, image, 'test.png', 'faces=true&plates=false&max_resolution=720&mode=solid',
+                    context=context) as response:
+        assert response.read()[:8] == b'\x89PNG\r\n\x1a\n'
     print('Integration smoke tests passed')
