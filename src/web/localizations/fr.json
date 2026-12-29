@@ -62,6 +62,12 @@
     "options": "Paramètres incorrects.",
     "png": "Réponse PNG incorrecte.",
     "preparing": "Création du ZIP…",
-    "zipError": "Échec du ZIP. Essayez avec moins d’images."
+    "zipError": "Échec du ZIP. Essayez avec moins d’images.",
+    "saveDefaults": "Enregistrer par défaut",
+    "resetDefaults": "Rétablir les valeurs par défaut",
+    "defaultsSaved": "Enregistré comme valeurs par défaut locales.",
+    "defaultsError": "Impossible d’enregistrer les valeurs par défaut.",
+    "defaultsReset": "Paramètres par défaut rétablis.",
+    "defaultsResetError": "Impossible de rétablir les valeurs par défaut."
   }
 }

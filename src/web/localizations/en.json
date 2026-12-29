@@ -62,6 +62,12 @@
     "options": "Invalid settings.",
     "png": "Invalid PNG response.",
     "preparing": "Preparing ZIP…",
-    "zipError": "ZIP failed. Try a smaller batch."
+    "zipError": "ZIP failed. Try a smaller batch.",
+    "saveDefaults": "Save as default",
+    "resetDefaults": "Restore defaults",
+    "defaultsSaved": "Saved as local defaults.",
+    "defaultsError": "Could not save defaults.",
+    "defaultsReset": "Restored default settings.",
+    "defaultsResetError": "Could not restore defaults."
   }
 }

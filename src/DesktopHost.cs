@@ -108,7 +108,7 @@ static class DesktopHost
             .SetTemporaryFilesPath(profileDirectory)
             .SetTitle("ImageAnonymizer")
             .SetUseOsDefaultSize(false)
-            .SetSize(1200, 860)
+            .SetSize(1200, 1000)
             .SetMinSize(320, 420)
             .SetResizable(true)
             .Center()

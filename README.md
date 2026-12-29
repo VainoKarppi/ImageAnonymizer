@@ -2,7 +2,7 @@
 
 A small .NET 11 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU.
 
-Set `DefaultLanguage` in `settings.json` to `"en"` (English, the default), `"fi"`, `"de"`, `"fr"`, `"sv"` or `"automatic"` and restart. Automatic mode checks the browser’s preferred languages in order, matches regional variants such as `fi-FI` and falls back to English. A manual selection takes precedence. The desktop app stores the selected language in the current user’s ImageAnonymizer profile (`%LOCALAPPDATA%\ImageAnonymizer\language.txt` on Windows). Browsers use a one-year cookie for the same host, shared across ports. Local storage provides a fallback for the same port when cookies are disabled.
+Set `DefaultLanguage` in `settings.json` (or `settings-local.json` for the desktop window) to `"en"` (English, the default), `"fi"`, `"de"`, `"fr"`, `"sv"` or `"automatic"` and restart. Automatic mode checks the browser’s preferred languages in order, matches regional variants such as `fi-FI` and falls back to English. A manual selection takes precedence. The desktop app stores the selected language in the current user’s ImageAnonymizer profile (`%LOCALAPPDATA%\ImageAnonymizer\language.txt` on Windows). Browsers use a one-year cookie for the same host, shared across ports. Local storage provides a fallback for the same port when cookies are disabled.
 
 The workspace supports English, Finnish, German, French and Swedish. Translations live in `src/web/localizations/` as one JSON file per language (filename is the language code; the file contains `name`, optional `order`, and `messages`). Add a file there to add a language; missing message keys fall back to English, and the language menu is built from the folder automatically. Use **Licenses** in the top menu to read bundled notices. `GET /licenses` returns the documents as a JSON object keyed by filename or relative path. API documentation stays in English.
 
@@ -20,7 +20,7 @@ The workspace supports English, Finnish, German, French and Swedish. Translation
 
 On Linux and macOS, run `chmod +x ImageAnonymizer` if needed.
 
-**Desktop** opens the native window without configuration prompts. The web UI and API start on the address and port in `settings.json` and stop when the window closes. If the configured port is in use, the desktop window and its API use a free port for that launch only. `--server` fails on a port conflict. Both modes default to `http://127.0.0.1:5088`. A LAN or wildcard bind also exposes the desktop API to the network. The examples on `/docs` use the URL you opened.
+**Desktop** opens the native window without configuration prompts. It uses `settings-local.json`; if that file is missing, it is created as a copy of `settings.json` (or with defaults if neither exists). The web UI and API start on the address and port in that file and stop when the window closes. If the configured port is in use, the desktop window and its API use a free port for that launch only. `--server` fails on a port conflict. Both modes default to `http://127.0.0.1:5088`. A LAN or wildcard bind also exposes the desktop API to the network. The examples on `/docs` use the URL you opened.
 
 **Server** runs in the console and serves both the web interface and the API. It never opens a window or browser. On first launch (no `settings.json`) press Enter to accept each default; later launches use saved settings directly. Press Ctrl+C to stop.
 
@@ -43,7 +43,7 @@ ImageAnonymizer --input photo.jpg --output masked.png
 ImageAnonymizer --input images/ --output masked/
 ```
 
-`--output` accepts an explicit PNG file (single input) or a directory. Folder input processes supported image files at the top level into `<name>-blurred.png`. The `--faces`, `--plates`, confidence and resolution options from `settings.json` apply, and `--mode blur|pixelate|solid` selects the mask. Exit codes: `0` success, `1` processing/input failure, `2` invalid arguments. `--input` and `--output` must be used together.
+`--output` accepts an explicit PNG file (single input) or a directory. Folder input processes supported image files at the top level into `<name>-blurred.png`, printing `[n/total]` progress as work completes. Files are processed in parallel; by default batch conversion uses every CPU core (see `MaxParallelJobs`). The `--faces`, `--plates`, confidence and resolution options from `settings.json` apply, and `--mode blur|pixelate|solid` selects the mask. Exit codes: `0` success, `1` processing/input failure, `2` invalid arguments. `--input` and `--output` must be used together.
 
 The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. An entry with `"url": null` uses only the local file and requires `sha256`. Change server settings in `settings.json`, then restart.
 
@@ -51,9 +51,11 @@ With default server settings, open `http://localhost:5088/` for the web app or `
 
 The desktop window and browser share a responsive interface. Choose, drop or paste one or more images. Processing starts on upload by default. Turn off **Process on upload** to review the settings first. **Download automatically** saves a PNG for one image or a ZIP of successful results for a batch, including when you process manually. Browser download permissions apply.
 
-Set `AutoProcess` (default `true`) and `AutoDownload` (default `false`) in `settings.json` and restart to change the defaults. The UI toggles apply to the current page. `GET /config` exposes these as `auto_process` and `auto_download`.
+Set `AutoProcess` (default `true`) and `AutoDownload` (default `false`) in the settings file and restart to change the defaults. The UI toggles apply to the current page. `GET /config` exposes these as `auto_process` and `auto_download`, plus `can_save_defaults` when the app can write defaults. In the desktop window, **Save as default** stores the current detection targets, resolution, confidence thresholds, toggles and language in `settings-local.json` and applies them immediately, while **Restore defaults** resets those values to the built-in defaults; the `--server` mode keeps using `settings.json` (`POST /settings/defaults` and `POST /settings/defaults/reset` are available only in the desktop window).
 
-Each image is sent separately to `/blur`. Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+Each image is sent separately to `/blur`, and batches run several requests concurrently up to `MaxParallelJobs` (`max_parallel_jobs` in `GET /config`). Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+
+`MaxParallelJobs` in `settings.json` caps how many images are processed at the same time. `0` (default) is automatic: half the available CPU cores for the HTTP server and desktop window, all cores for `--input`/`--output` batch conversion. Set a positive number to cap it explicitly. `JobRetentionMinutes` (default `30`) controls how long async job results stay in memory. The same values are available as `--max-parallel-jobs` and `--job-retention-minutes`.
 
 Review each result before sharing. Download the selected PNG or save all successful PNGs in a ZIP built locally in the browser. Failed images are marked in the list and excluded from the ZIP. Changing mask settings keeps the current comparison and downloads available. Press **Process image** again to apply the new settings to the selection. Choosing new files replaces the batch.
 
@@ -76,7 +78,7 @@ Set `Https` to `true` in `settings.json` to serve the app over HTTPS on the conf
 
 ## Publish
 
-Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, compressed and trimmed single-file releases into `dist/<rid>`: one executable next to `models/`, `web/` and the config files, with a `models.json` that points at `models/` and never downloads, and a default `settings.json` (configurable with `-Address` and `-Port`). The executable opens the desktop window by default; see the launch modes above. Models are taken from the model cache, a previous release, or downloaded and verified on demand. The release workflow attaches these offline archives (models included) to GitHub Releases.
+Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, compressed and trimmed single-file releases into `dist/<rid>`: one executable next to `models/`, `web/` and the config files, with a `models.json` that points at `models/` and never downloads, and default `settings.json` and `settings-local.json` files (configurable with `-Address` and `-Port`). The executable opens the desktop window by default; see the launch modes above. Models are taken from the model cache, a previous release, or downloaded and verified on demand. The release workflow attaches these offline archives (models included) to GitHub Releases.
 
 ## API
 
@@ -89,6 +91,21 @@ curl -F "file=@photo.jpg" \
 `POST /blur` takes a JPEG, PNG or WebP image under the `file` field. Limits are 15 MiB and 24 megapixels. The result is a PNG with detection counts in the response headers.
 
 Useful options: `mode` (`blur`, `pixelate`, `solid`), `face_confidence` (0.1–1), `plate_confidence` (0.1–1, default 0.5; sent to the plate model divided by 10) and `max_resolution` (0–8192; 0 keeps the original size). API calls detect faces by default; the web UI enables faces and plates.
+
+### Async jobs
+
+For large images or batches that could outlast an HTTP timeout, upload with `POST /jobs` and poll `GET /jobs/{id}`. Each uploaded file is one `file` field; options use the same query parameters as `/blur`.
+
+```sh
+curl -F "file=@photo1.jpg" -F "file=@photo2.jpg" \
+  "http://localhost:5088/jobs?faces=true&plates=true"
+# -> 202 with {"id": "...", "status": "queued", "total": 2, "status_url": "/jobs/..."}
+
+curl "http://localhost:5088/jobs/<id>"
+curl "http://localhost:5088/jobs/<id>/items/0/result" -o result.png
+```
+
+`GET /jobs/{id}` returns counts (`total`, `completed`, `failed`), timestamps and an `items` array. Each item has `index`, `name`, `status` (`queued`, `processing`, `completed`, `failed`), detection counts, dimensions, `result_url` and `error`. The job status is `queued`, `processing`, `completed`, `partial` or `failed`. Results live in memory for `JobRetentionMinutes` (default 30); at most 256 jobs can be active, after which `POST /jobs` returns `503`. A `/jobs` request may carry up to eight times the per-file upload limit, capped at 256 MiB.
 
 ## Stay safe
 
@@ -125,7 +142,7 @@ Original code is MIT licensed. Third-party components have their own terms; see 
 
 ## Source layout
 
-- `src/` contains the .NET project: `Program.cs` configures Kestrel and application lifetime; `StartupSettings.cs` handles launch options, first-run setup and TLS certificates; `DesktopHost.cs` manages Photino and desktop shutdown; `WindowsConsole.cs` connects the Windows server to a console; `ModelLoader.cs` prepares verified models for `Detectors.cs`; `AppEndpoints.cs` maps the UI and API routes; `ImageOps.cs` handles image transformations.
+- `src/` contains the .NET project: `Program.cs` configures Kestrel and application lifetime; `StartupSettings.cs` handles launch options, first-run setup and TLS certificates; `DesktopHost.cs` manages Photino and desktop shutdown; `WindowsConsole.cs` connects the Windows server to a console; `ModelLoader.cs` prepares verified models for `Detectors.cs`; `AppEndpoints.cs` maps the UI and `/blur`; `Jobs.cs` implements the async `/jobs` API; `ProcessingHub.cs` bounds concurrent image inference; `ImageOps.cs` handles image transformations.
 - `src/web/` contains the workspace, API reference, CSS, JavaScript and `localizations/`. Restart the server after changing these files.
 - `scripts/` contains `Publish.App.ps1`, the single release builder.
 

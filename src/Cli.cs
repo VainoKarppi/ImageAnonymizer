@@ -13,7 +13,7 @@ sealed class CliOptions
         "--address", "--port", "--default-language", "--auto-process", "--auto-download",
         "--https", "--certificate-path", "--certificate-key-path", "--certificate-password",
         "--max-resolution", "--max-upload-mib", "--face-confidence", "--plate-confidence",
-        "--faces", "--plates"
+        "--faces", "--plates", "--max-parallel-jobs", "--job-retention-minutes"
     };
 
     public bool Help { get; private set; }
@@ -60,6 +60,8 @@ sealed class CliOptions
           --plate-confidence <0.1-1> Plate confidence threshold (default 0.5)
           --faces <bool>             Enable face detection (default true)
           --plates <bool>            Enable plate detection (default true)
+          --max-parallel-jobs <0-256>  Concurrent image jobs, 0 = automatic (default 0)
+          --job-retention-minutes <1-1440>  Async job result lifetime (default 30)
 
         Boolean values accept true/false, yes/no or 1/0. For a boolean option a
         missing value means true, and --option=value is also supported.
@@ -246,6 +248,12 @@ sealed class CliOptions
                     break;
                 case "--plates":
                     settings.Plates = ParseBool(name, value);
+                    break;
+                case "--max-parallel-jobs":
+                    settings.MaxParallelJobs = ParseInt(name, value, 0, 256);
+                    break;
+                case "--job-retention-minutes":
+                    settings.JobRetentionMinutes = ParseInt(name, value, 1, 1440);
                     break;
             }
         }

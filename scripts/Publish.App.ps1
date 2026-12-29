@@ -337,6 +337,8 @@ function Write-DefaultSettings {
         PlateConfidence     = 0.5
         Faces               = $true
         Plates              = $true
+        MaxParallelJobs     = 0
+        JobRetentionMinutes = 30
     }
 
     Write-PrettyJsonFile -Path $Path -Value $settings
@@ -386,6 +388,14 @@ foreach ($rid in $Runtime) {
         Write-DefaultSettings -Path (Join-Path $stage 'settings.json') -Address $Address -Port $Port
     }
     Update-SettingsFile -SettingsPath (Join-Path $stage 'settings.json') -LegacyOptionsPath (Join-Path $output 'options.json')
+
+    # The desktop window uses settings-local.json; seed it from the default settings.
+    $previousLocalSettings = Join-Path $output 'settings-local.json'
+    if (Test-Path -LiteralPath $previousLocalSettings) {
+        Copy-Item -LiteralPath $previousLocalSettings -Destination (Join-Path $stage 'settings-local.json') -Force
+    } else {
+        Copy-Item -LiteralPath (Join-Path $stage 'settings.json') -Destination (Join-Path $stage 'settings-local.json') -Force
+    }
 
     Sync-ReleaseDirectory -Stage $stage -Output $output
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue

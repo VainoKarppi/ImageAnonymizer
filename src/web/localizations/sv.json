@@ -62,6 +62,12 @@
     "options": "Ogiltiga inställningar.",
     "png": "Ogiltigt PNG-svar.",
     "preparing": "Skapar ZIP…",
-    "zipError": "Kunde inte skapa ZIP. Försök med färre bilder."
+    "zipError": "Kunde inte skapa ZIP. Försök med färre bilder.",
+    "saveDefaults": "Spara som standard",
+    "resetDefaults": "Återställ standardvärden",
+    "defaultsSaved": "Sparat som lokala standardvärden.",
+    "defaultsError": "Kunde inte spara standardvärden.",
+    "defaultsReset": "Standardinställningarna återställda.",
+    "defaultsResetError": "Kunde inte återställa standardvärden."
   }
 }

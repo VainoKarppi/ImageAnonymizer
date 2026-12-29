@@ -83,7 +83,7 @@ if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalI
         foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force) {
             $destination = Join-Path $targetRoot $item.Name
 
-            if ($item.Name -ieq 'settings.json') {
+            if ($item.Name -ieq 'settings.json' -or $item.Name -ieq 'settings-local.json') {
                 # Keep saved settings across upgrades.
                 if (-not (Test-Path -LiteralPath $destination)) {
                     Copy-Item -LiteralPath $item.FullName -Destination $destination -Force

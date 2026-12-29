@@ -4,10 +4,23 @@ using System.Text.Json;
 
 static class StartupSettings
 {
-    public static Settings LoadSettings(string root, bool interactive, CliOptions cli)
+    public const string LocalSettingsFileName = "settings-local.json";
+
+    public static Settings LoadSettings(string root, bool interactive, CliOptions cli, bool local = false)
     {
-        var path = Path.Combine(root, "settings.json");
+        var path = Path.Combine(root, local ? LocalSettingsFileName : "settings.json");
         var exists = File.Exists(path);
+        if (local && !exists)
+        {
+            var shared = Path.Combine(root, "settings.json");
+            if (File.Exists(shared))
+            {
+                File.Copy(shared, path);
+                exists = true;
+                AppLog.Debug($"Copied settings.json to {path}");
+            }
+        }
+
         AppLog.Debug($"Settings file: {path} ({(exists ? "loaded" : "missing, using defaults")})");
         var settings = exists
             ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJsonContext.Default.Settings)
@@ -27,10 +40,7 @@ static class StartupSettings
         settings.Validate();
         if (!exists || edit)
         {
-            var json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.Settings);
-            File.WriteAllText(path + ".tmp", json);
-            File.Move(path + ".tmp", path, true);
-            AppLog.Debug($"Saved settings to {path}");
+            SaveSettings(path, settings);
         }
 
         if (cli.HasOverrides)
@@ -44,6 +54,14 @@ static class StartupSettings
         return settings;
     }
 
+    public static void SaveSettings(string path, Settings settings)
+    {
+        var json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.Settings);
+        File.WriteAllText(path + ".tmp", json);
+        File.Move(path + ".tmp", path, true);
+        AppLog.Debug($"Saved settings to {path}");
+    }
+
     static void Configure(Settings settings)
     {
         settings.Address = Ask("Bind IP (127.0.0.1 for local access, LAN IP for other devices)",
@@ -54,6 +72,7 @@ static class StartupSettings
             settings.DefaultLanguage, Settings.IsSupportedLanguage);
         settings.MaxResolution = AskInt("Maximum output resolution (0 = original)", settings.MaxResolution, 0, 8192);
         settings.MaxUploadMiB = AskInt("Maximum upload MiB", settings.MaxUploadMiB, 1, 100);
+        settings.MaxParallelJobs = AskInt("Maximum parallel jobs (0 = automatic)", settings.MaxParallelJobs, 0, 256);
         settings.FaceConfidence = AskConfidence("Face confidence", settings.FaceConfidence);
         settings.PlateConfidence = AskConfidence("Plate confidence", settings.PlateConfidence);
         settings.Faces = AskBool("Enable faces", settings.Faces);
@@ -157,6 +176,38 @@ class Settings
     public float PlateConfidence { get; set; } = .5f;
     public bool Faces { get; set; } = true;
     public bool Plates { get; set; } = true;
+    public int MaxParallelJobs { get; set; }
+    public int JobRetentionMinutes { get; set; } = 30;
+
+    // 0 = automatic: command-line batch conversion uses every core, while the
+    // HTTP server keeps headroom so the UI stays responsive.
+    public int EffectiveMaxParallelJobs(bool limitByDefault)
+    {
+        if (MaxParallelJobs > 0) return MaxParallelJobs;
+        var cores = Math.Max(1, Environment.ProcessorCount);
+        return limitByDefault ? Math.Max(1, cores / 2) : cores;
+    }
+
+    public void CopyFrom(Settings other)
+    {
+        Address = other.Address;
+        Port = other.Port;
+        DefaultLanguage = other.DefaultLanguage;
+        AutoProcess = other.AutoProcess;
+        AutoDownload = other.AutoDownload;
+        Https = other.Https;
+        CertificatePath = other.CertificatePath;
+        CertificateKeyPath = other.CertificateKeyPath;
+        CertificatePassword = other.CertificatePassword;
+        MaxResolution = other.MaxResolution;
+        MaxUploadMiB = other.MaxUploadMiB;
+        FaceConfidence = other.FaceConfidence;
+        PlateConfidence = other.PlateConfidence;
+        Faces = other.Faces;
+        Plates = other.Plates;
+        MaxParallelJobs = other.MaxParallelJobs;
+        JobRetentionMinutes = other.JobRetentionMinutes;
+    }
 
     public static bool IsSupportedLanguage(string? language) =>
         language?.Trim().ToLowerInvariant() is "auto" or "automatic" || SupportedLanguages.IsSupported(language);
@@ -172,7 +223,9 @@ class Settings
             || MaxResolution is < 0 or > 8192
             || MaxUploadMiB is < 1 or > 100
             || !(FaceConfidence is >= .1f and <= 1f)
-            || !(PlateConfidence is >= .1f and <= 1f))
+            || !(PlateConfidence is >= .1f and <= 1f)
+            || MaxParallelJobs is < 0 or > 256
+            || JobRetentionMinutes is < 1 or > 1440)
         {
             throw new InvalidDataException("Invalid settings.json");
         }

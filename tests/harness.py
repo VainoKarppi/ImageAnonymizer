@@ -13,13 +13,21 @@ def png(width, height):
 
 
 def post_image(base, image_bytes, filename, query, content_type='image/png', context=None):
+    return post_multipart(base + '/blur?' + query,
+                          [('file', image_bytes, filename, content_type)], context=context)
+
+
+def post_multipart(url, files, context=None):
+    """files is a list of (field_name, bytes, filename, content_type)."""
     boundary = 'test-boundary'
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-            f'Content-Type: {content_type}\r\n\r\n'.encode()
-            + image_bytes
-            + f'\r\n--{boundary}--\r\n'.encode())
+    body = b''
+    for name, data, filename, content_type in files:
+        body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                 f'Content-Type: {content_type}\r\n\r\n').encode()
+        body += data + b'\r\n'
+    body += f'--{boundary}--\r\n'.encode()
     request = urllib.request.Request(
-        base + '/blur?' + query,
+        url,
         body,
         {'Content-Type': f'multipart/form-data; boundary={boundary}'})
     return urllib.request.urlopen(request, timeout=300, context=context)
@@ -48,6 +56,7 @@ def server(app_dir):
         try:
             # Exercise unattended setup independently of any existing deployment settings.
             (root / 'settings.json').unlink(missing_ok=True)
+            (root / 'settings-local.json').unlink(missing_ok=True)
             invalid = subprocess.run([str(exe), '--unknown'], cwd=root, stdin=subprocess.DEVNULL,
                                      capture_output=True, timeout=30)
             assert invalid.returncode == 2 and b'--server' in invalid.stderr
@@ -72,6 +81,7 @@ def server(app_dir):
             assert settings['MaxResolution'] == 1440 and settings['Faces'] and settings['Plates']
             assert not settings.get('Https', False)
             assert settings['DefaultLanguage'] == 'en'
+            assert not (root / 'settings-local.json').exists()
 
             def launch(https):
                 nonlocal proc

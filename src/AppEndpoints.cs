@@ -10,7 +10,19 @@ sealed record ConfigResponse(
     bool plates,
     bool auto_process,
     bool auto_download,
-    string default_language);
+    string default_language,
+    int max_parallel_jobs,
+    bool can_save_defaults);
+
+sealed record SettingsDefaultsRequest(
+    bool faces,
+    bool plates,
+    int max_resolution,
+    float face_confidence,
+    float plate_confidence,
+    bool auto_process,
+    bool auto_download,
+    string? default_language);
 
 sealed record HealthResponse(
     string status,
@@ -19,7 +31,7 @@ sealed record HealthResponse(
 
 static class AppEndpoints
 {
-    public static void MapInterface(this WebApplication app, string root, Settings settings, long limit)
+    public static void MapInterface(this WebApplication app, string root, Settings settings, long limit, int maxParallelJobs, bool local)
     {
         foreach (var asset in new[] { "workspace.css", "docs.css", "workspace.js", "languages.js", "zip.js", "docs.js" })
         {
@@ -57,7 +69,96 @@ static class AppEndpoints
         app.MapGet("/logo.svg", () => Results.Bytes(logo, "image/svg+xml"))
             .ExcludeFromDescription();
 
-        app.MapGet("/config", () => new ConfigResponse(
+        app.MapGet("/config", () => BuildConfig(settings, limit, maxParallelJobs, local));
+
+        if (local)
+        {
+            var path = Path.Combine(root, StartupSettings.LocalSettingsFileName);
+            var saveLock = new object();
+            app.MapPost("/settings/defaults", (SettingsDefaultsRequest request) =>
+            {
+                lock (saveLock)
+                {
+                    var candidate = new Settings();
+                    candidate.CopyFrom(settings);
+                    candidate.Faces = request.faces;
+                    candidate.Plates = request.plates;
+                    candidate.MaxResolution = request.max_resolution;
+                    candidate.FaceConfidence = request.face_confidence;
+                    candidate.PlateConfidence = request.plate_confidence;
+                    candidate.AutoProcess = request.auto_process;
+                    candidate.AutoDownload = request.auto_download;
+                    if (!string.IsNullOrWhiteSpace(request.default_language))
+                    {
+                        candidate.DefaultLanguage = request.default_language;
+                    }
+
+                    return SaveLocalSettings(path, settings, candidate, limit, maxParallelJobs, local);
+                }
+            }).DisableAntiforgery();
+
+            app.MapPost("/settings/defaults/reset", () =>
+            {
+                lock (saveLock)
+                {
+                    var defaults = new Settings();
+                    var candidate = new Settings();
+                    candidate.CopyFrom(settings);
+                    candidate.Faces = defaults.Faces;
+                    candidate.Plates = defaults.Plates;
+                    candidate.MaxResolution = defaults.MaxResolution;
+                    candidate.FaceConfidence = defaults.FaceConfidence;
+                    candidate.PlateConfidence = defaults.PlateConfidence;
+                    candidate.AutoProcess = defaults.AutoProcess;
+                    candidate.AutoDownload = defaults.AutoDownload;
+                    candidate.DefaultLanguage = defaults.DefaultLanguage;
+
+                    return SaveLocalSettings(path, settings, candidate, limit, maxParallelJobs, local);
+                }
+            }).DisableAntiforgery();
+        }
+
+        var licenses = new Lazy<Dictionary<string, string>>(() => ReadLicenses(root));
+        app.MapGet("/licenses", () => licenses.Value);
+
+        app.MapGet("/health", () => new HealthResponse("ok", true, true));
+    }
+
+    private static IResult SaveLocalSettings(
+        string path,
+        Settings settings,
+        Settings candidate,
+        long limit,
+        int maxParallelJobs,
+        bool local)
+    {
+        try
+        {
+            candidate.Validate();
+        }
+        catch (InvalidDataException)
+        {
+            return ErrorResult("Invalid settings", 422);
+        }
+
+        try
+        {
+            StartupSettings.SaveSettings(path, candidate);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Error("Cannot save local settings", exception);
+            return ErrorResult("Cannot save settings", 500);
+        }
+
+        settings.CopyFrom(candidate);
+        return Results.Json(
+            BuildConfig(settings, limit, maxParallelJobs, local),
+            AppJsonContext.Default.ConfigResponse);
+    }
+
+    private static ConfigResponse BuildConfig(Settings settings, long limit, int maxParallelJobs, bool local) =>
+        new(
             settings.MaxResolution,
             settings.FaceConfidence,
             settings.PlateConfidence,
@@ -66,13 +167,9 @@ static class AppEndpoints
             settings.Plates,
             settings.AutoProcess,
             settings.AutoDownload,
-            settings.DefaultLanguage));
-
-        var licenses = new Lazy<Dictionary<string, string>>(() => ReadLicenses(root));
-        app.MapGet("/licenses", () => licenses.Value);
-
-        app.MapGet("/health", () => new HealthResponse("ok", true, true));
-    }
+            settings.DefaultLanguage,
+            maxParallelJobs,
+            local);
 
     private static Dictionary<string, string> ReadLicenses(string root)
     {
@@ -99,13 +196,35 @@ static class AppEndpoints
         return documents;
     }
 
-    static IResult ErrorResult(string detail, int statusCode) =>
+    internal static IResult ErrorResult(string detail, int statusCode) =>
         Results.Text(
             JsonSerializer.Serialize(new ErrorResponse(detail), AppJsonContext.Default.ErrorResponse),
             "application/json",
             statusCode: statusCode);
 
-    public static void MapBlur(this WebApplication app, Settings settings, long limit, Detectors detectors, SemaphoreSlim gate)
+    internal static bool TryBuildOptions(
+        Settings settings,
+        string mode,
+        float? face_confidence,
+        bool faces,
+        bool plates,
+        int? max_resolution,
+        float? plate_confidence,
+        out ProcessOptions options)
+    {
+        var faceConfidence = face_confidence ?? settings.FaceConfidence;
+        var plateConfidence = plate_confidence ?? settings.PlateConfidence;
+        var resolution = max_resolution ?? settings.MaxResolution;
+        options = new ProcessOptions(faces, plates, faceConfidence, plateConfidence, resolution, mode);
+
+        return (faces || plates)
+            && mode is "blur" or "pixelate" or "solid"
+            && faceConfidence is >= .1f and <= 1f
+            && plateConfidence is >= .1f and <= 1f
+            && resolution is >= 0 and <= 8192;
+    }
+
+    public static void MapBlur(this WebApplication app, Settings settings, long limit, ProcessingHub hub)
     {
         app.MapPost("/blur", async (
             HttpContext context,
@@ -117,38 +236,28 @@ static class AppEndpoints
             [FromQuery] int? max_resolution = null,
             [FromQuery] float? plate_confidence = null) =>
         {
-            var faceConfidence = face_confidence ?? settings.FaceConfidence;
-            var plateConfidence = plate_confidence ?? settings.PlateConfidence;
-            var resolution = max_resolution ?? settings.MaxResolution;
-
-            if ((!faces && !plates)
-                || mode is not ("blur" or "pixelate" or "solid")
-                || !(faceConfidence is >= .1f and <= 1f)
-                || !(plateConfidence is >= .1f and <= 1f)
-                || resolution is < 0 or > 8192)
+            if (!TryBuildOptions(
+                    settings, mode, face_confidence, faces, plates, max_resolution, plate_confidence, out var options))
             {
                 return ErrorResult("Invalid detection options", 422);
             }
 
-            if (file.Length > limit)
+            // The request body may be larger to support batch uploads on /jobs;
+            // /blur still enforces the per-image limit.
+            if (file.Length > limit || context.Request.ContentLength > limit + 65536)
             {
                 return ErrorResult("Upload too large", 413);
             }
 
             AppLog.Debug(
                 $"Blur request: file={file.FileName}, bytes={file.Length}, mode={mode}, faces={faces}, plates={plates}, " +
-                $"maxResolution={resolution}, faceConfidence={faceConfidence}, plateConfidence={plateConfidence}");
-
-            await gate.WaitAsync(context.RequestAborted);
+                $"maxResolution={options.MaxResolution}, faceConfidence={options.FaceConfidence}, " +
+                $"plateConfidence={options.PlateConfidence}");
 
             try
             {
                 using var stream = file.OpenReadStream();
-                var result = ImageProcessing.Process(
-                    stream,
-                    detectors,
-                    new ProcessOptions(faces, plates, faceConfidence, plateConfidence, resolution, mode),
-                    file.FileName);
+                var result = await hub.ProcessAsync(stream, options, file.FileName, context.RequestAborted);
 
                 context.Response.Headers["X-Faces-Detected"] = result.Faces.ToString();
                 context.Response.Headers["X-Plates-Detected"] = result.Plates.ToString();
@@ -167,10 +276,6 @@ static class AppEndpoints
             {
                 AppLog.Error("Processing failed", exception);
                 return ErrorResult("Image processing failed", 503);
-            }
-            finally
-            {
-                gate.Release();
             }
         }).DisableAntiforgery();
     }

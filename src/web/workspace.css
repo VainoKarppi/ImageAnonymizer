@@ -280,6 +280,10 @@ legend, label, button, .secondary { font-weight: 600 }
 .targets .target:has(:checked) { background: var(--soft); border-color: #9dcfc5; color: var(--brand-dark) }
 .automation { border-top: 1px solid var(--line); padding-top: 5px }
 .automation .target { border: 0; margin: 0; padding: 3px 0; min-height: 34px }
+.defaults { display: flex; flex-direction: column; gap: 6px }
+.defaults-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.defaults-actions button { flex: 1 1 auto; padding: 12px 10px }
+.defaults .hint { margin: 0; text-align: center }
 input { accent-color: var(--brand) }
 input[type=checkbox] {
   appearance: none; flex: none; width: 36px; height: 21px; margin: 0;
@@ -321,7 +325,7 @@ button, .secondary { border-radius: 9px; border: 0; padding: 12px 16px; text-dec
   width: 18px; height: 18px; background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-@media (min-width: 761px) and (max-height: 900px) {
+@media (min-width: 761px) and (max-height: 1050px) {
   .settings { gap: 10px; padding: 14px 18px }
   .settings h2 { padding-bottom: 8px }
 }

@@ -9,10 +9,10 @@ sealed class Detectors : IDisposable
     private readonly ModelPool face;
     private readonly ModelPool plate;
 
-    public Detectors(IReadOnlyList<string> faceModels, IReadOnlyList<string> plateModels)
+    public Detectors(IReadOnlyList<string> faceModels, IReadOnlyList<string> plateModels, int intraOpThreads = 2)
     {
-        face = new ModelPool("face", faceModels);
-        plate = new ModelPool("plate", plateModels);
+        face = new ModelPool("face", faceModels, intraOpThreads);
+        plate = new ModelPool("plate", plateModels, intraOpThreads);
     }
 
     public void Dispose()
@@ -293,14 +293,17 @@ sealed class Detectors : IDisposable
 sealed class ModelPool : IDisposable
 {
     private readonly string kind;
+    private readonly object sync = new();
     private readonly List<(string Path, InferenceSession Session)> models = [];
+    private readonly List<InferenceSession> retired = [];
+    private bool disposed;
 
-    public ModelPool(string kind, IReadOnlyList<string> paths)
+    public ModelPool(string kind, IReadOnlyList<string> paths, int intraOpThreads)
     {
         this.kind = kind;
         using var options = new Microsoft.ML.OnnxRuntime.SessionOptions
         {
-            IntraOpNumThreads = 2,
+            IntraOpNumThreads = Math.Max(1, intraOpThreads),
             InterOpNumThreads = 1
         };
 
@@ -323,13 +326,19 @@ sealed class ModelPool : IDisposable
         }
     }
 
+    // InferenceSession.Run is thread-safe, so concurrent images share one session.
     public T Run<T>(Func<InferenceSession, T> run)
     {
         Exception? lastError = null;
 
-        while (models.Count > 0)
+        while (true)
         {
-            var model = models[0];
+            (string Path, InferenceSession Session) model;
+            lock (sync)
+            {
+                if (models.Count == 0) break;
+                model = models[0];
+            }
 
             try
             {
@@ -339,8 +348,15 @@ sealed class ModelPool : IDisposable
             {
                 lastError = exception;
                 AppLog.Error($"Detector {kind} model {model.Path} failed; trying next model", exception);
-                model.Session.Dispose();
-                models.RemoveAt(0);
+                lock (sync)
+                {
+                    if (models.Count > 0 && ReferenceEquals(models[0].Session, model.Session))
+                    {
+                        // Keep the failed session alive until shutdown: other workers may still use it.
+                        models.RemoveAt(0);
+                        retired.Add(model.Session);
+                    }
+                }
             }
         }
 
@@ -349,9 +365,14 @@ sealed class ModelPool : IDisposable
 
     public void Dispose()
     {
-        foreach (var model in models)
+        lock (sync)
         {
-            model.Session.Dispose();
+            if (disposed) return;
+            disposed = true;
+            foreach (var model in models) model.Session.Dispose();
+            foreach (var session in retired) session.Dispose();
+            models.Clear();
+            retired.Clear();
         }
     }
 }

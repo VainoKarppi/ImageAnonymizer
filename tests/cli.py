@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as temp:
     result = run('--input', str(inputs), '--output', str(output_dir), '--faces', 'true',
                  '--plates', 'false', '--max-resolution', '0')
     assert result.returncode == 0, result.stderr
+    assert b'[1/2]' in result.stdout and b'[2/2]' in result.stdout, result.stdout
     assert sorted(path.name for path in output_dir.iterdir()) == ['a-blurred.png', 'b-blurred.png']
     for path in output_dir.iterdir():
         assert path.read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'

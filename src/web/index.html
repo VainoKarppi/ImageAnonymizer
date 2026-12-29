@@ -178,6 +178,13 @@
           <label class="target"><input id="autoProcess" type="checkbox" checked><span data-text="autoProcess">Process on upload</span></label>
           <label class="target"><input id="autoDownload" type="checkbox"><span data-text="autoDownload">Download automatically</span></label>
         </div>
+        <div class="defaults" id="defaults" hidden>
+          <div class="defaults-actions">
+            <button class="secondary" type="button" id="saveDefaults" data-text="saveDefaults">Save as default</button>
+            <button class="secondary" type="button" id="resetDefaults" data-text="resetDefaults">Restore defaults</button>
+          </div>
+          <span class="hint" id="defaultsMessage" role="status" aria-live="polite" hidden></span>
+        </div>
         <button class="primary" type="submit" id="process" disabled>Process image</button>
       </form>
     </main>
@@ -196,6 +203,7 @@
           <strong>On this page</strong>
           <a href="#quickstart">Quick start</a>
           <a href="#parameters">Options</a>
+          <a href="#jobs">Async jobs</a>
           <a href="#responses">Response</a>
           <a href="#limits">Limits and privacy</a>
         </nav>
@@ -215,6 +223,10 @@
             <p>
               Other routes: <code>/health</code> checks the server, <code>/config</code> returns
               UI defaults including <code>auto_process</code>, <code>auto_download</code> and <code>default_language</code>, and <code>/licenses</code> returns bundled licenses and notices as JSON.
+              In the desktop window, <code>/config</code> also returns <code>can_save_defaults</code>,
+              <code>POST /settings/defaults</code> saves the current defaults to <code>settings-local.json</code>, and
+              <code>POST /settings/defaults/reset</code> restores the built-in defaults.
+              For large images or batches that could exceed an HTTP timeout, use the asynchronous job API below.
             </p>
             <p>
               Set <code>Https</code> to <code>true</code> in <code>settings.json</code> to serve
@@ -247,6 +259,35 @@
             </p>
           </section>
 
+          <section id="jobs">
+            <h2>Async jobs</h2>
+            <p>
+              Submit one or more images with <code>POST <span class="api-base">http://127.0.0.1:5088/</span>jobs</code>
+              and poll <code>GET /jobs/{id}</code> instead of holding one long request open. Send each image as a
+              <code>file</code> field in a <code>multipart/form-data</code> request; the options below apply to every
+              file. The server replies <code>202</code> with a job ID and a <code>Location</code> header.
+            </p>
+            <div class="code-head">curl <button class="copy" data-copy="jobsCurlExample">Copy</button></div>
+            <pre><code id="jobsCurlExample">curl -F "file=@photo1.jpg" -F "file=@photo2.jpg" \
+  "<span class="api-base">http://127.0.0.1:5088/</span>jobs?faces=true&amp;plates=true"
+
+curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;"
+curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;/items/0/result" -o anonymized.png</code></pre>
+            <p>
+              Each item reports <code>queued</code>, <code>processing</code>, <code>completed</code> or
+              <code>failed</code>, with detection counts and a <code>result_url</code>. The job status is
+              <code>queued</code>, <code>processing</code>, <code>completed</code>, <code>partial</code> or
+              <code>failed</code>. Results stay in memory until <code>JobRetentionMinutes</code> elapses
+              (default 30), and at most 256 jobs can be active at once.
+            </p>
+            <p>
+              <code>MaxParallelJobs</code> in <code>settings.json</code> caps how many images are processed
+              concurrently. <code>0</code> is automatic: half the CPU cores for the HTTP server and all cores
+              for <code>--input</code>/<code>--output</code> batch conversion. The web UI batch uses the same
+              limit; when the queue is full, <code>POST /jobs</code> returns <code>503</code>.
+            </p>
+          </section>
+
           <section id="responses">
             <h2>Response</h2>
             <p>
@@ -255,17 +296,22 @@
               <code>X-Output-Width</code> and <code>X-Output-Height</code>.
             </p>
             <p>
+              Async job results use the same PNG headers at
+              <code>/jobs/{id}/items/{index}/result</code>.
+            </p>
+            <p>
               Errors: <code>400</code> invalid image; <code>413</code> upload too large;
-              <code>422</code> invalid options; <code>503</code> processing or model failure.
-              Errors usually include a JSON <code>detail</code>.
+              <code>422</code> invalid options; <code>404</code> unknown job or item;
+              <code>503</code> processing, model or queue failure. Errors usually include a JSON <code>detail</code>.
             </p>
           </section>
 
           <section id="limits">
             <h2>Limits and privacy</h2>
             <p>
-              Images must be JPEG, PNG or WebP, under 15 MiB and 24 megapixels. Processing stays on
-              the server, and output PNGs contain no original metadata. There is no built-in
+              Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A <code>/jobs</code>
+              request may contain several files up to eight times the upload limit (capped at 256 MiB).
+              Processing stays on the server, and output PNGs contain no original metadata. There is no built-in
               authentication, so use a trusted network; optional HTTPS encrypts traffic but does
               not add login. Detectors can miss targets—check each result before sharing, and
               prefer solid masks for sensitive images.

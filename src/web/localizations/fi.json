@@ -62,6 +62,12 @@
     "options": "Virheelliset asetukset.",
     "png": "Virheellinen PNG-vastaus.",
     "preparing": "Luodaan ZIP-tiedostoa…",
-    "zipError": "ZIP-tiedoston luonti epäonnistui. Kokeile pienempää erää."
+    "zipError": "ZIP-tiedoston luonti epäonnistui. Kokeile pienempää erää.",
+    "saveDefaults": "Tallenna oletuksena",
+    "resetDefaults": "Palauta oletukset",
+    "defaultsSaved": "Tallennettu paikallisiksi oletuksiksi.",
+    "defaultsError": "Oletuksia ei voitu tallentaa.",
+    "defaultsReset": "Oletusasetukset palautettu.",
+    "defaultsResetError": "Oletuksia ei voitu palauttaa."
   }
 }

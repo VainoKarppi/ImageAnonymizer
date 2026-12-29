@@ -98,12 +98,14 @@ static int Run(bool server, CliOptions cli)
     AppLog.Debug($"Application folder: {root}");
     if (cli.HasBatch) return BatchRunner.Run(root, cli);
 
-    var settings = LoadSettings(root, interactive: server, cli);
+    var settings = LoadSettings(root, interactive: server, cli, local: !server);
     AppLog.Debug(
         $"Effective settings: address={settings.Address}, port={settings.Port}, https={settings.Https}, " +
         $"defaultLanguage={settings.DefaultLanguage}, autoProcess={settings.AutoProcess}, autoDownload={settings.AutoDownload}, " +
         $"maxResolution={settings.MaxResolution}, maxUploadMiB={settings.MaxUploadMiB}, " +
-        $"faces={settings.Faces}, plates={settings.Plates}, faceConfidence={settings.FaceConfidence}, plateConfidence={settings.PlateConfidence}");
+        $"faces={settings.Faces}, plates={settings.Plates}, faceConfidence={settings.FaceConfidence}, " +
+        $"plateConfidence={settings.PlateConfidence}, maxParallelJobs={settings.MaxParallelJobs}, " +
+        $"jobRetentionMinutes={settings.JobRetentionMinutes}");
     var address = System.Net.IPAddress.Parse(settings.Address);
     var certificatePath = settings.Https ? ResolveOptionalPath(root, settings.CertificatePath) : null;
     var certificateKeyPath = settings.Https ? ResolveOptionalPath(root, settings.CertificateKeyPath) : null;
@@ -119,7 +121,11 @@ static int Run(bool server, CliOptions cli)
     }
 
     using var detectors = ModelLoader.Load(root);
-    using var gate = new SemaphoreSlim(1);
+    var maxParallelJobs = settings.EffectiveMaxParallelJobs(limitByDefault: true);
+    var intraOpThreads = Math.Max(1, Environment.ProcessorCount / maxParallelJobs);
+    AppLog.Debug($"Worker pool: maxParallelJobs={maxParallelJobs}, intraOpThreads={intraOpThreads}");
+    using var hub = new ProcessingHub(detectors, maxParallelJobs);
+    using var jobs = new JobManager(hub, TimeSpan.FromMinutes(settings.JobRetentionMinutes));
     var app = BuildApp(settings.Port);
     try
     {
@@ -172,9 +178,11 @@ static int Run(bool server, CliOptions cli)
             builder.Services.AddWindowsService(options => options.ServiceName = "ImageAnonymizer");
         }
         long limit = settings.MaxUploadMiB * 1024L * 1024;
+        // /jobs accepts a batch of files in one request; /blur still checks its single-file limit.
+        long requestLimit = Math.Min(limit * 8, 256L * 1024 * 1024) + 65536;
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Limits.MaxRequestBodySize = limit + 65536;
+            options.Limits.MaxRequestBodySize = requestLimit;
 
             // The local WebView must never inherit network endpoints from the environment.
             options.Configure(new ConfigurationBuilder().Build());
@@ -189,7 +197,7 @@ static int Run(bool server, CliOptions cli)
                 if (settings.Https) endpoint.UseHttps();
             });
         });
-        builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = limit + 65536);
+        builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = requestLimit);
         builder.Services.ConfigureHttpJsonOptions(options =>
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, AppJsonContext.Default));
 
@@ -221,8 +229,9 @@ static int Run(bool server, CliOptions cli)
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
             await next();
         });
-        app.MapInterface(root, settings, limit);
-        app.MapBlur(settings, limit, detectors, gate);
+        app.MapInterface(root, settings, limit, maxParallelJobs, local: !server);
+        app.MapBlur(settings, limit, hub);
+        app.MapJobs(jobs, settings, limit);
         return app;
     }
 }

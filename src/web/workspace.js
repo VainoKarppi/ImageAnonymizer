@@ -8,6 +8,7 @@ let busy = false;
 let completed = 0;
 let batchVersion = 0;
 let maxBytes = 15 * 1024 * 1024;
+let maxParallelJobs = 1;
 let settingsTouched = false;
 let processedOptions = null;
 let progressTimer = null;
@@ -146,6 +147,7 @@ function hasTargets() {
 
 function updateProcess() {
   $('targetHint').hidden = hasTargets();
+  $('saveDefaults').disabled = !hasTargets();
   $('process').disabled = busy || !items.length || !hasTargets();
   $('process').textContent = busy ? t('busy')
     : items.length > 1 ? t('batch', items.length) : t('process');
@@ -324,6 +326,7 @@ async function loadConfig() {
     }
 
     const config = await response.json();
+    $('defaults').hidden = !config.can_save_defaults;
     language.value = resolveLanguage(config.default_language);
     translate();
     refreshWorkspace();
@@ -332,6 +335,10 @@ async function loadConfig() {
     if (Number.isInteger(config.max_upload_bytes)) {
       maxBytes = config.max_upload_bytes;
       $('formats').textContent = formats();
+    }
+
+    if (Number.isInteger(config.max_parallel_jobs)) {
+      maxParallelJobs = Math.max(1, config.max_parallel_jobs);
     }
 
     for (const [id, value] of [['autoProcess', config.auto_process], ['autoDownload', config.auto_download]]) {
@@ -373,6 +380,60 @@ async function loadConfig() {
   }
 }
 
+$('saveDefaults').onclick = async () => {
+  const message = $('defaultsMessage');
+  message.hidden = true;
+  $('saveDefaults').disabled = true;
+  const resolution = $('resolution').value === 'custom'
+    ? Number($('customResolution').value)
+    : Number($('resolution').value);
+
+  try {
+    const response = await fetch('./settings/defaults', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        faces: $('faces').checked,
+        plates: $('plates').checked,
+        max_resolution: resolution,
+        face_confidence: Number($('faceConfidence').value) / 100,
+        plate_confidence: Number($('plateConfidence').value) / 100,
+        auto_process: $('autoProcess').checked,
+        auto_download: $('autoDownload').checked,
+        default_language: language.value
+      })
+    });
+    if (!response.ok) throw Error();
+    message.textContent = t('defaultsSaved');
+  } catch {
+    message.textContent = t('defaultsError');
+  } finally {
+    message.hidden = false;
+    updateProcess();
+  }
+};
+
+$('resetDefaults').onclick = async () => {
+  const message = $('defaultsMessage');
+  message.hidden = true;
+  $('resetDefaults').disabled = true;
+
+  try {
+    const response = await fetch('./settings/defaults/reset', { method: 'POST' });
+    if (!response.ok) throw Error();
+    settingsTouched = false;
+    for (const id of ['autoProcess', 'autoDownload']) delete $(id).dataset.changed;
+    await loadConfig();
+    message.textContent = t('defaultsReset');
+  } catch {
+    message.textContent = t('defaultsResetError');
+  } finally {
+    message.hidden = false;
+    $('resetDefaults').disabled = false;
+    updateProcess();
+  }
+};
+
 const configReady = (async () => {
   await i18nReady;
   if (!i18nLoaded) return;
@@ -409,18 +470,23 @@ $('settings').addEventListener('submit', async event => {
     $('workspace').scrollIntoView({block: 'start'});
   }
   startProgress();
-  for (const item of items) {
-    try {
-      item.result = await processImage(item.file, params);
-      item.option.text = '✓ ' + item.label;
-    } catch (error) {
-      item.error = () => t(error.key || 'connection') + (error.status ? ' (HTTP ' + error.status + ')' : '');
-      item.option.text = t('failed') + ' · ' + item.label;
+  const workers = Math.max(1, Math.min(items.length, maxParallelJobs));
+  let next = 0;
+  await Promise.all(Array.from({length: workers}, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      try {
+        item.result = await processImage(item.file, params);
+        item.option.text = '✓ ' + item.label;
+      } catch (error) {
+        item.error = () => t(error.key || 'connection') + (error.status ? ' (HTTP ' + error.status + ')' : '');
+        item.option.text = t('failed') + ' · ' + item.label;
+      }
+      completed++;
+      if (item === items[selected]) renderResult();
+      else renderStatus();
     }
-    completed++;
-    if (item === items[selected]) renderResult();
-    else renderStatus();
-  }
+  }));
   completeProgress(performance.now() - progressStartedAt);
   setBusy(false);
   const ready = items.filter(item => item.result).length;

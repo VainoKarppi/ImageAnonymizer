@@ -62,6 +62,12 @@
     "options": "Ungültige Einstellungen.",
     "png": "Ungültige PNG-Antwort.",
     "preparing": "ZIP wird erstellt…",
-    "zipError": "ZIP fehlgeschlagen. Wähle weniger Bilder aus."
+    "zipError": "ZIP fehlgeschlagen. Wähle weniger Bilder aus.",
+    "saveDefaults": "Als Standard speichern",
+    "resetDefaults": "Standard wiederherstellen",
+    "defaultsSaved": "Als lokale Standardwerte gespeichert.",
+    "defaultsError": "Standardwerte konnten nicht gespeichert werden.",
+    "defaultsReset": "Standardeinstellungen wiederhergestellt.",
+    "defaultsResetError": "Standardwerte konnten nicht wiederhergestellt werden."
   }
 }

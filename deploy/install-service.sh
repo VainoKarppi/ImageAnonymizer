@@ -41,7 +41,7 @@ install -d -m 0755 "$INSTALL_DIR"
 # Keep existing settings and models; copy release files only.
 for item in *; do
     case "$item" in
-        settings.json|models) continue ;;
+        settings.json|settings-local.json|models) continue ;;
     esac
     cp -a -- "$item" "$INSTALL_DIR/"
 done

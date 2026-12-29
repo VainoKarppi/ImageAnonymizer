@@ -13,6 +13,8 @@ if (location.protocol === 'file:') {
   document.getElementById('docsLink').href = './docs';
   const endpoint = new URL('./blur', location.href).href;
   for (const element of document.querySelectorAll('.blur-url')) element.textContent = endpoint;
+  const base = new URL('./', location.href).href;
+  for (const element of document.querySelectorAll('.api-base')) element.textContent = base;
 }
 
 for (const button of document.querySelectorAll('[data-copy]')) {

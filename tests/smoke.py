@@ -1,6 +1,6 @@
 """Real model inference smoke tests; synthetic image, not an accuracy benchmark."""
-import json, ssl, struct, sys, urllib.error, urllib.request
-from harness import png, post_image, server
+import json, ssl, struct, sys, time, urllib.error, urllib.request
+from harness import png, post_image, post_multipart, server
 
 with server(sys.argv[1]) as s:
     base = s.base
@@ -11,6 +11,14 @@ with server(sys.argv[1]) as s:
         config = json.load(response)
         assert config['default_language'] == 'en'
         assert config['auto_process'] is True and config['auto_download'] is False
+        assert config['max_parallel_jobs'] >= 1
+        assert config['can_save_defaults'] is False
+    try:
+        request = urllib.request.Request(base + '/settings/defaults', b'{}', {'Content-Type': 'application/json'})
+        urllib.request.urlopen(request, timeout=15)
+        raise AssertionError('Expected /settings/defaults to be unavailable in server mode')
+    except urllib.error.HTTPError as error:
+        assert error.code == 404
     with urllib.request.urlopen(base + '/licenses') as response:
         notices = json.load(response)
         assert 'MIT License' in notices['LICENSE']
@@ -33,6 +41,51 @@ with server(sys.argv[1]) as s:
     except urllib.error.HTTPError as error:
         assert error.code == 422
         assert json.load(error)['detail'] == 'Invalid detection options'
+
+    with post_multipart(
+            base + '/jobs?faces=true&plates=false&max_resolution=720&mode=solid',
+            [('file', image, 'one.png', 'image/png'), ('file', image, 'two.png', 'image/png')]) as response:
+        assert response.status == 202
+        accepted = json.load(response)
+        assert accepted['status'] == 'queued' and accepted['total'] == 2
+        assert accepted['status_url'] == '/jobs/' + accepted['id']
+        assert response.headers['Location'] == accepted['status_url']
+    job_id = accepted['id']
+    deadline = time.monotonic() + 120
+    while True:
+        with urllib.request.urlopen(base + '/jobs/' + job_id, timeout=30) as response:
+            job = json.load(response)
+        if job['status'] in ('completed', 'partial', 'failed'):
+            break
+        assert time.monotonic() < deadline, 'Job did not finish in time'
+        time.sleep(.25)
+    assert job['status'] == 'completed' and job['completed'] == 2 and job['failed'] == 0, job
+    assert [item['name'] for item in job['items']] == ['one.png', 'two.png']
+    for item in job['items']:
+        assert item['status'] == 'completed' and item['result_url']
+        with urllib.request.urlopen(base + item['result_url'], timeout=30) as response:
+            data = response.read()
+        assert data[:8] == b'\x89PNG\r\n\x1a\n'
+        assert response.headers['X-Output-Width'] == '1280'
+        assert response.headers['X-Output-Height'] == '720'
+
+    try:
+        post_multipart(base + '/jobs?faces=false&plates=false',
+                       [('file', image, 'x.png', 'image/png')])
+        raise AssertionError('Expected rejection')
+    except urllib.error.HTTPError as error:
+        assert error.code == 422
+        assert json.load(error)['detail'] == 'Invalid detection options'
+
+    for url, status, detail in (
+            (base + '/jobs/missing', 404, 'Job not found'),
+            (base + '/jobs/' + job_id + '/items/99/result', 404, 'Job item not found')):
+        try:
+            urllib.request.urlopen(url, timeout=30)
+            raise AssertionError('Expected HTTP ' + str(status) + ' for ' + url)
+        except urllib.error.HTTPError as error:
+            assert error.code == status, (url, error.code)
+            assert json.load(error)['detail'] == detail
 
     base = s.restart(https=True)
     context = ssl._create_unverified_context()

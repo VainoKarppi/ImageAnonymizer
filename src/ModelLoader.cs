@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 static class ModelLoader
 {
-    public static Detectors Load(string root)
+    public static Detectors Load(string root, int intraOpThreads = 2)
     {
         var modelsConfigPath = Path.Combine(root, "models.json");
         if (!File.Exists(modelsConfigPath))
@@ -24,7 +24,7 @@ static class ModelLoader
         var faceModels = PrepareModels(modelsConfig.Face, "face").GetAwaiter().GetResult();
         var plateModels = PrepareModels(modelsConfig.Plate, "plate").GetAwaiter().GetResult();
         AppLog.Debug($"Prepared models: {faceModels.Count} face, {plateModels.Count} plate");
-        return new Detectors(faceModels, plateModels);
+        return new Detectors(faceModels, plateModels, intraOpThreads);
 
         async Task<List<string>> PrepareModels(List<ModelSettings> candidates, string kind)
         {

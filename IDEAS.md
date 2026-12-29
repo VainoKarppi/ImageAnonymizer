@@ -26,7 +26,7 @@ None of these are committed work; they are candidates for prioritisation.
 - [ ] **`/detect` endpoint** — return JSON boxes, scores and counts without masking; also enables the UI detection overlay and client integrations.
 - [ ] **Custom mask regions in API** — allow callers to add manual boxes to `/blur`.
 - [ ] **Optional `API_TOKEN`** — opt-in bearer token for `--server`; keep localhost/desktop open and warn when bound non-loopback without TLS/token.
-- [ ] **Async job API** — `POST /jobs` + `GET /jobs/{id}` for large images and batches so slow CPU inference does not hit HTTP timeouts.
+- [x] **Async job API** — `POST /jobs` + `GET /jobs/{id}` for large images and batches so slow CPU inference does not hit HTTP timeouts.
 - [ ] **Machine-readable error codes** — e.g. `invalid_image`, `too_large`, plus request IDs.
 - [ ] **Output options in API** — format/quality parameters and optional summary metadata.
 - [ ] **Richer `/health`** — model files/versions, loaded state, queue depth and uptime instead of fixed booleans.
@@ -38,7 +38,7 @@ None of these are committed work; they are candidates for prioritisation.
 - [x] **Windows service support** — mirror `deploy/install-service.sh`; harden the systemd unit as well.
 - [ ] **Docker image** — headless `--server` container with volumes for config and models.
 - [ ] **Logging options** — `--log-file`, structured JSON logs, log levels and rotation (currently console debug only).
-- [ ] **Concurrency and rate limits** — configurable workers/queue, per-client limits and `429`/`503` backpressure. Inference is currently serialised by one semaphore.
+- [~] **Concurrency and rate limits** — configurable `MaxParallelJobs` workers and a 256-job cap are implemented; per-client limits and `429` backpressure remain.
 - [ ] **Metrics** — optional Prometheus `/metrics` for requests, detections, timing, queue depth and model status.
 - [ ] **Optional GPU execution providers** — DirectML/CUDA/CoreML with CPU fallback for faster inference on large images.
 - [ ] **Model management** — status/version UI, checksum verification visibility and model-directory override.

@@ -28,6 +28,6 @@ Run the published executable with `--server` using the default settings, open `h
 - To test fallback, temporarily add a missing/invalid model as the first entry in a copy of `models.json`, verify the next model runs, then restore the file.
 
 ## Rules
-- Never commit `settings.json`, `dist/`, `bin/`, `obj/` or downloaded `*.onnx` files.
+- Never commit `settings.json`, `settings-local.json`, `dist/`, `bin/`, `obj/` or downloaded `*.onnx` files.
 - Keep `src/web/index.html` docs and `README.md` in sync when changing routes or options.
 - On failure, report the exact command, output and whether the models downloaded successfully.

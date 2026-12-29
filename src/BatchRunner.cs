@@ -25,8 +25,12 @@ static class BatchRunner
             return 1;
         }
 
-        AppLog.Debug($"Batch conversion: input={input}, output={output}, mode={cli.Mode ?? "blur"}");
-        using var detectors = ModelLoader.Load(root);
+        var maxParallelJobs = settings.EffectiveMaxParallelJobs(limitByDefault: false);
+        var intraOpThreads = Math.Max(1, Environment.ProcessorCount / maxParallelJobs);
+        AppLog.Debug(
+            $"Batch conversion: input={input}, output={output}, mode={cli.Mode ?? "blur"}, " +
+            $"maxParallelJobs={maxParallelJobs}, intraOpThreads={intraOpThreads}");
+        using var detectors = ModelLoader.Load(root, intraOpThreads);
         var options = new ProcessOptions(
             settings.Faces,
             settings.Plates,
@@ -37,7 +41,7 @@ static class BatchRunner
 
         return File.Exists(input)
             ? ProcessSingle(input, output, outputIsDirectory, detectors, options)
-            : ProcessDirectory(input, output, detectors, options);
+            : ProcessDirectory(input, output, detectors, options, maxParallelJobs);
     }
 
     static int ProcessSingle(string input, string output, bool outputIsDirectory, Detectors detectors, ProcessOptions options)
@@ -68,7 +72,7 @@ static class BatchRunner
         }
     }
 
-    static int ProcessDirectory(string input, string output, Detectors detectors, ProcessOptions options)
+    static int ProcessDirectory(string input, string output, Detectors detectors, ProcessOptions options, int maxParallelJobs)
     {
         if (File.Exists(output))
         {
@@ -101,22 +105,45 @@ static class BatchRunner
         Directory.CreateDirectory(output);
         var succeeded = 0;
         var failed = 0;
-        foreach (var (source, target) in targets)
-        {
-            try
+        var processed = 0;
+        var console = new object();
+        var parallel = Math.Clamp(maxParallelJobs, 1, targets.Count);
+        AppLog.Debug($"Processing {targets.Count} image(s) with {parallel} parallel job(s)");
+
+        Parallel.ForEach(
+            targets,
+            new ParallelOptions { MaxDegreeOfParallelism = parallel },
+            pair =>
             {
-                using var stream = File.OpenRead(source);
-                var result = ImageProcessing.Process(stream, detectors, options, Path.GetFileName(source));
-                File.WriteAllBytes(target, result.Png);
-                AppLog.Debug($"Wrote {target}: faces={result.Faces}, plates={result.Plates}, {result.Width}x{result.Height}");
-                succeeded++;
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                AppLog.Error($"Failed {source}", exception);
-                failed++;
-            }
-        }
+                var source = pair.Source;
+                var target = pair.Target;
+
+                try
+                {
+                    using var stream = File.OpenRead(source);
+                    var result = ImageProcessing.Process(stream, detectors, options, Path.GetFileName(source));
+                    File.WriteAllBytes(target, result.Png);
+                    AppLog.Debug($"Wrote {target}: faces={result.Faces}, plates={result.Plates}, {result.Width}x{result.Height}");
+                    Interlocked.Increment(ref succeeded);
+                    var current = Interlocked.Increment(ref processed);
+                    lock (console)
+                    {
+                        Console.WriteLine(
+                            $"[{current}/{targets.Count}] Wrote {target} " +
+                            $"({result.Faces} faces, {result.Plates} plates, {result.Width}x{result.Height})");
+                    }
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    AppLog.Error($"Failed {source}", exception);
+                    Interlocked.Increment(ref failed);
+                    var current = Interlocked.Increment(ref processed);
+                    lock (console)
+                    {
+                        Console.WriteLine($"[{current}/{targets.Count}] Failed {source}");
+                    }
+                }
+            });
 
         Console.WriteLine($"Processed {succeeded}/{files.Count} image(s) to {output}");
         return failed == 0 ? 0 : 1;
