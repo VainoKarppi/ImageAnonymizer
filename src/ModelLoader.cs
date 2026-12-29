@@ -11,16 +11,19 @@ static class ModelLoader
             throw new InvalidDataException("Missing models.json");
         }
 
-        var modelsConfig = JsonSerializer.Deserialize<ModelsConfig>(File.ReadAllText(modelsConfigPath))
+        var modelsConfig = JsonSerializer.Deserialize(File.ReadAllText(modelsConfigPath), AppJsonContext.Default.ModelsConfig)
             ?? throw new InvalidDataException("Invalid models.json");
         modelsConfig.Validate();
+        AppLog.Debug($"Models configuration: {modelsConfigPath}");
 
         var modelDirectory = modelsConfig.ResolveDirectory(root);
         Directory.CreateDirectory(modelDirectory);
+        AppLog.Debug($"Model directory: {modelDirectory}");
 
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(modelsConfig.DownloadTimeoutMinutes) };
         var faceModels = PrepareModels(modelsConfig.Face, "face").GetAwaiter().GetResult();
         var plateModels = PrepareModels(modelsConfig.Plate, "plate").GetAwaiter().GetResult();
+        AppLog.Debug($"Prepared models: {faceModels.Count} face, {plateModels.Count} plate");
         return new Detectors(faceModels, plateModels);
 
         async Task<List<string>> PrepareModels(List<ModelSettings> candidates, string kind)
@@ -30,6 +33,7 @@ static class ModelLoader
             foreach (var model in candidates)
             {
                 var path = Path.Combine(modelDirectory, model.File);
+                AppLog.Debug($"Preparing {kind} model {model.File} at {path}");
 
                 try
                 {
@@ -38,7 +42,7 @@ static class ModelLoader
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    Console.Error.WriteLine($"Could not prepare {kind} model {model.File}: {exception.Message}");
+                    AppLog.Error($"Could not prepare {kind} model {model.File}", exception);
                 }
             }
 
@@ -103,6 +107,8 @@ static class ModelLoader
         {
             throw new InvalidDataException("Model checksum mismatch: " + model.File);
         }
+
+        AppLog.Debug($"Verified checksum for {model.File}");
     }
 }
 

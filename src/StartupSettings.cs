@@ -4,20 +4,22 @@ using System.Text.Json;
 
 static class StartupSettings
 {
-    public static Settings LoadServer(string root)
+    public static Settings LoadSettings(string root, bool interactive, CliOptions cli)
     {
         var path = Path.Combine(root, "settings.json");
         var exists = File.Exists(path);
+        AppLog.Debug($"Settings file: {path} ({(exists ? "loaded" : "missing, using defaults")})");
         var settings = exists
-            ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path))
+            ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJsonContext.Default.Settings)
                 ?? throw new InvalidDataException("Invalid settings.json")
             : new Settings();
 
-        // Services have no terminal. Use saved settings or initialize loopback defaults.
-        var edit = !Console.IsInputRedirected && (!exists ||
-            AskBool($"Edit saved settings ({settings.Address}, port {settings.Port})?", false));
+        // Saved settings are used directly; only a missing file starts the setup prompts.
+        // Services have no terminal, and command-line overrides configure this run without saving.
+        var edit = interactive && !cli.SkipSetup && !Console.IsInputRedirected && !cli.HasOverrides && !exists;
         if (edit)
         {
+            AppLog.Debug("Interactive settings editor requested.");
             Console.WriteLine("ImageAnonymizer server (Enter accepts defaults)");
             Configure(settings);
         }
@@ -25,10 +27,20 @@ static class StartupSettings
         settings.Validate();
         if (!exists || edit)
         {
-            var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.Settings);
             File.WriteAllText(path + ".tmp", json);
             File.Move(path + ".tmp", path, true);
+            AppLog.Debug($"Saved settings to {path}");
         }
+
+        if (cli.HasOverrides)
+        {
+            cli.ApplyTo(settings);
+            settings.Validate();
+            AppLog.Debug("Applied command-line overrides: " + string.Join(", ",
+                cli.Overrides.Select(pair => $"{pair.Key}={pair.Value}")));
+        }
+
         return settings;
     }
 
@@ -37,6 +49,9 @@ static class StartupSettings
         settings.Address = Ask("Bind IP (127.0.0.1 for local access, LAN IP for other devices)",
             settings.Address, x => System.Net.IPAddress.TryParse(x, out _));
         settings.Port = AskInt("Server port", settings.Port, 1, 65535);
+        settings.DefaultLanguage = Ask(
+            $"Default language ({string.Join(", ", SupportedLanguages.Codes)}, automatic)",
+            settings.DefaultLanguage, Settings.IsSupportedLanguage);
         settings.MaxResolution = AskInt("Maximum output resolution (0 = original)", settings.MaxResolution, 0, 8192);
         settings.MaxUploadMiB = AskInt("Maximum upload MiB", settings.MaxUploadMiB, 1, 100);
         settings.FaceConfidence = AskConfidence("Face confidence", settings.FaceConfidence);
@@ -80,6 +95,7 @@ static class StartupSettings
         while (true)
         {
             Console.Write($"{label} [{fallback}]: ");
+            Console.Out.Flush();
             var value = Console.ReadLine() ?? throw new EndOfStreamException();
 
             if (string.IsNullOrWhiteSpace(value))
@@ -128,6 +144,9 @@ class Settings
 {
     public string Address { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 5088;
+    public string DefaultLanguage { get; set; } = "en";
+    public bool AutoProcess { get; set; } = true;
+    public bool AutoDownload { get; set; }
     public bool Https { get; set; }
     public string? CertificatePath { get; set; }
     public string? CertificateKeyPath { get; set; }
@@ -139,8 +158,14 @@ class Settings
     public bool Faces { get; set; } = true;
     public bool Plates { get; set; } = true;
 
+    public static bool IsSupportedLanguage(string? language) =>
+        language?.Trim().ToLowerInvariant() is "auto" or "automatic" || SupportedLanguages.IsSupported(language);
+
     public void Validate()
     {
+        DefaultLanguage = IsSupportedLanguage(DefaultLanguage) ? DefaultLanguage.Trim().ToLowerInvariant() : SupportedLanguages.Default;
+        if (DefaultLanguage == "auto") DefaultLanguage = "automatic";
+
         if (!System.Net.IPAddress.TryParse(Address, out _)
             || Port is < 1 or > 65535
             || Https && string.IsNullOrWhiteSpace(CertificatePath) && !string.IsNullOrWhiteSpace(CertificateKeyPath)

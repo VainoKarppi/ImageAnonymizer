@@ -5,7 +5,7 @@ import subprocess
 import zipfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
-script = (root / 'web/zip.js').read_text(encoding='utf-8')
+script = (root / 'src/web/zip.js').read_text(encoding='utf-8')
 script += r"""
 const entries = [1, 3].map(index => ({
   name: index + '-v\u00e4in\u00f6-blurred.png',

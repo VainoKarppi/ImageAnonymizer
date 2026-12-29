@@ -18,7 +18,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       sha: ${{ steps.plan.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -54,33 +54,38 @@ jobs:
           - {os: ubuntu-24.04, rid: osx-x64, smoke: false}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v5
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - uses: actions/cache@v6
+        with:
+          path: models
+          key: models-${{ hashFiles('src/models.json') }}
       - shell: pwsh
-        run: ./Publish.ps1 -Runtime ${{ matrix.rid }} -Version ('${{ needs.plan.outputs.version }}'.TrimStart('v'))
+        run: ./scripts/Publish.App.ps1 -Runtime ${{ matrix.rid }} -Version ('${{ needs.plan.outputs.version }}'.TrimStart('v'))
       - if: matrix.smoke
         run: |
-          python tests/smoke.py publish/${{ matrix.rid }}
-          python tests/examples.py publish/${{ matrix.rid }}
+          python tests/smoke.py dist/${{ matrix.rid }}
+          python tests/examples.py dist/${{ matrix.rid }}
+          python tests/cli.py dist/${{ matrix.rid }}
       - shell: pwsh
         run: |
           $rid = '${{ matrix.rid }}'
           New-Item -ItemType Directory -Force assets | Out-Null
           if ($rid.StartsWith('win-')) {
-            Compress-Archive -Path "publish/$rid/*" -DestinationPath "assets/ImageAnonymizer-$rid.zip"
+            Compress-Archive -Path "dist/$rid/*" -DestinationPath "assets/ImageAnonymizer-$rid.zip"
           } else {
-            chmod +x "publish/$rid/ImageAnonymizer"
-            tar -czf "assets/ImageAnonymizer-$rid.tar.gz" -C "publish/$rid" .
+            chmod +x "dist/$rid/ImageAnonymizer"
+            tar -czf "assets/ImageAnonymizer-$rid.tar.gz" -C "dist/$rid" .
             if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.rid }}
           path: assets/*
@@ -91,10 +96,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: assets
           merge-multiple: true

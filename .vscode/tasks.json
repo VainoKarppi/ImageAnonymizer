@@ -1,0 +1,63 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "detail": "dotnet build src/ImageAnonymizer.csproj",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/src/ImageAnonymizer.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish win-x64",
+      "detail": "Build an offline Windows x64 release into dist/win-x64",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/Publish.App.ps1",
+        "-Runtime",
+        "win-x64"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "test: smoke",
+      "detail": "Run tests/smoke.py against dist/win-x64",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}/tests/smoke.py",
+        "${workspaceFolder}/dist/win-x64"
+      ],
+      "dependsOn": "publish win-x64",
+      "problemMatcher": []
+    },
+    {
+      "label": "test: examples",
+      "detail": "Run tests/examples.py against dist/win-x64",
+      "type": "process",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}/tests/examples.py",
+        "${workspaceFolder}/dist/win-x64"
+      ],
+      "dependsOn": "publish win-x64",
+      "problemMatcher": []
+    }
+  ]
+}

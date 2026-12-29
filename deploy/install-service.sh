@@ -27,12 +27,7 @@ if [[ $EUID -ne 0 ]]; then
     fail 'Run with sudo.'
 fi
 
-if ! command -v dotnet >/dev/null ||
-   ! dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.'; then
-    fail 'Install ASP.NET Core Runtime 10 first.'
-fi
-
-if [[ ! -f ImageAnonymizer || ! -f ImageAnonymizer.dll ]]; then
+if [[ ! -f ImageAnonymizer ]]; then
     fail 'Run from an extracted Linux release.'
 fi
 
@@ -59,6 +54,7 @@ cat > "$UNIT_FILE" <<'UNIT'
 Description=ImageAnonymizer
 After=network-online.target
 Wants=network-online.target
+
 [Service]
 User=imageanonymizer
 Group=imageanonymizer
@@ -66,11 +62,31 @@ WorkingDirectory=/opt/imageanonymizer
 ExecStart=/opt/imageanonymizer/ImageAnonymizer --server
 Restart=on-failure
 RestartSec=10
+Environment=DOTNET_EnableDiagnostics=0
+
+CapabilityBoundingSet=
+AmbientCapabilities=
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+LockPersonality=true
+UMask=0077
 ReadWritePaths=/opt/imageanonymizer
+
 [Install]
 WantedBy=multi-user.target
 UNIT

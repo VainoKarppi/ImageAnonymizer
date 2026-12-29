@@ -104,8 +104,7 @@ static class DesktopHost
             "ImageAnonymizer");
         Directory.CreateDirectory(profileDirectory);
 
-        var window = new PhotinoWindow()
-            .SetLogVerbosity(0)
+        var window = new PhotinoWindow { LogVerbosity = 0 }
             .SetTemporaryFilesPath(profileDirectory)
             .SetTitle("ImageAnonymizer")
             .SetUseOsDefaultSize(false)
@@ -124,6 +123,27 @@ static class DesktopHost
             }
         }
 
+        // Some WebViews clear their browser storage when the last window exits.
+        var languagePath = Path.Combine(profileDirectory, "language.txt");
+        window.RegisterWebMessageReceivedHandler((_, message) =>
+        {
+            try
+            {
+                if (message == "language:get" && File.Exists(languagePath))
+                {
+                    var saved = File.ReadAllText(languagePath).Trim();
+                    if (SupportedLanguages.IsSupported(saved)) window.SendWebMessage("language:" + saved);
+                }
+                else if (message.StartsWith("language:", StringComparison.Ordinal) && SupportedLanguages.IsSupported(message[9..]))
+                {
+                    File.WriteAllText(languagePath, message[9..]);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Browser storage remains available if the profile cannot be accessed.
+            }
+        });
         return window.Load(url);
     }
 

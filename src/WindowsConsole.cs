@@ -22,6 +22,20 @@ static class WindowsConsole
     public static void ShowStartupError(string message) =>
         MessageBoxW(IntPtr.Zero, message, "ImageAnonymizer", 0x10);
 
+    public static bool HideOwnedConsoleWindow()
+    {
+        var window = GetConsoleWindow();
+        if (window == IntPtr.Zero) return false;
+
+        var processes = new uint[2];
+        // Hide the console only when it belongs to this process alone (double-click
+        // launch); leave a terminal window that the user opened visible.
+        if (GetConsoleProcessList(processes, (uint)processes.Length) != 1) return false;
+
+        ShowWindow(window, 0);
+        return true;
+    }
+
     [DllImport("kernel32.dll")]
     static extern IntPtr GetStdHandle(int handle);
 
@@ -30,6 +44,15 @@ static class WindowsConsole
 
     [DllImport("kernel32.dll")]
     static extern bool AllocConsole();
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
+
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr window, int command);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);

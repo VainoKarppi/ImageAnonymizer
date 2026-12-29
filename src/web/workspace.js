@@ -9,6 +9,7 @@ let completed = 0;
 let batchVersion = 0;
 let maxBytes = 15 * 1024 * 1024;
 let settingsTouched = false;
+let processedOptions = null;
 let progressTimer = null;
 let progressStartedAt = 0;
 
@@ -17,7 +18,7 @@ function split(percent) {
   const value = Math.max(0, Math.min(100, percent));
   $('comparison').style.setProperty('--split', value + '%');
   divider.setAttribute('aria-valuenow', Math.round(value));
-  divider.setAttribute('aria-valuetext', Math.round(value) + '% original');
+  divider.setAttribute('aria-valuetext', t('original') + ' ' + Math.round(value) + '%');
   const width = $('comparison').clientWidth;
   document.querySelector('.before').hidden = width * value / 100 < 100;
   document.querySelector('.after').hidden = width * (100 - value) / 100 < 120;
@@ -108,9 +109,35 @@ function completeProgress(elapsedMs) {
   $('progress').setAttribute('aria-valuenow', '100');
 }
 
+let currentStatus = () => t('check');
+
 function status(message, kind = '') {
-  $('status').textContent = message;
+  currentStatus = message;
+  $('status').textContent = message();
   $('status').className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function formats() {
+  return t('formats', maxBytes / 1048576 + ' MiB');
+}
+
+function updateZip() {
+  const ready = items.filter(item => item.result).length;
+  $('zip').textContent = $('zip').disabled ? t('preparing')
+    : ready === items.length ? t('all') : t('some', ready);
+}
+
+function refreshWorkspace() {
+  $('formats').textContent = formats();
+  if (!items.length) $('fileInfo').textContent = t('empty');
+  else if (items[selected].previewFailed) previewError();
+  for (const item of items) {
+    if (item.error) item.option.text = t('failed') + ' · ' + item.label;
+  }
+  $('status').textContent = currentStatus();
+  split(Number(divider.getAttribute('aria-valuenow')));
+  updateProcess();
+  updateZip();
 }
 
 function hasTargets() {
@@ -120,8 +147,8 @@ function hasTargets() {
 function updateProcess() {
   $('targetHint').hidden = hasTargets();
   $('process').disabled = busy || !items.length || !hasTargets();
-  $('process').textContent = busy ? 'Processing…'
-    : items.length > 1 ? 'Process ' + items.length + ' images' : 'Process image';
+  $('process').textContent = busy ? t('busy')
+    : items.length > 1 ? t('batch', items.length) : t('process');
 }
 
 function setBusy(value) {
@@ -142,6 +169,7 @@ function clearResults() {
     item.option.text = item.label;
   }
   completed = 0;
+  processedOptions = null;
   $('zip').hidden = true;
   clearProgress();
 }
@@ -163,12 +191,17 @@ function renderResult() {
 function renderStatus() {
   const { result, error } = items[selected];
   if (busy) {
-    status('Processing ' + Math.min(completed + 1, items.length) + ' of ' + items.length + '…');
+    status(() => t('busy') + ' ' + Math.min(completed + 1, items.length) + ' / ' + items.length);
+  } else if (completed && processedOptions !== processingParams().toString()) {
+    status(() => t('changed'), 'warning');
   } else if (completed) {
     const failed = items.filter(item => item.error).length;
-    const prefix = items.length > 1 ? (completed - failed) + ' of ' + items.length + ' ready. ' : '';
-    status(prefix + (error || result.message + ' masked. Review before sharing.'),
-      error ? 'error' : failed || result.warning ? 'warning' : 'success');
+    status(() => {
+      const prefix = items.length > 1 ? t('ready') + ' ' + (completed - failed) + ' / ' + items.length + ' · ' : '';
+      if (error) return prefix + error();
+      const counts = result.counts.map(([count, key]) => t(key) + ': ' + count);
+      return prefix + counts.join(' · ') + '. ' + t('review');
+    }, error ? 'error' : failed || result.warning ? 'warning' : 'success');
   }
 }
 
@@ -194,19 +227,24 @@ $('original').onload = () => {
   $('stage').hidden = $('expand').hidden = false;
   if (items[selected].result) split(50);
 };
-$('original').onerror = () => {
-  $('fileInfo').textContent = items[selected].file.name + ' · Preview unavailable';
+$('original').onerror = previewError;
+function previewError() {
+  items[selected].previewFailed = true;
+  $('fileInfo').textContent = items[selected].file.name + ' · ' + t('invalid');
 };
 $('prev').onclick = () => preview(selected - 1);
 $('next').onclick = () => preview(selected + 1);
 $('images').onchange = () => preview($('images').selectedIndex);
 
-function selectFiles(files) {
-  if (busy || $('lightbox').open || !files.length) return;
-  const valid = Array.from(files).filter(file => file.size <= maxBytes &&
+async function selectFiles(files) {
+  // FileList may be cleared when the change, drop or paste event returns.
+  files = Array.from(files);
+  await configReady;
+  if (document.body.dataset.view !== 'app' || $('licenseDialog').open || busy || $('lightbox').open || !files.length) return;
+  const valid = files.filter(file => file.size <= maxBytes &&
     (file.type ? supportedTypes.includes(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name)));
   const skipped = files.length - valid.length;
-  const warning = skipped + ' skipped. Choose JPEG, PNG or WebP up to ' + $('limit').textContent + ' each.';
+  const warning = () => t('skipped') + ': ' + skipped + '. ' + formats();
   if (!valid.length) return status(warning, 'error');
 
   clearResults();
@@ -220,7 +258,8 @@ function selectFiles(files) {
   });
   preview(0);
   updateProcess();
-  status(skipped ? warning : 'Choose settings and process your selection.', skipped ? 'warning' : '');
+  status(skipped ? warning : () => t('start'), skipped ? 'warning' : '');
+  if ($('autoProcess').checked && hasTargets()) $('settings').requestSubmit();
 }
 
 document.addEventListener('paste', event => selectFiles(event.clipboardData.files));
@@ -267,14 +306,14 @@ function updateResolution() {
 }
 
 $('resolution').addEventListener('change', updateResolution);
-$('settings').addEventListener('input', () => {
+$('settings').addEventListener('input', event => {
+  if (event.target.closest('.automation')) {
+    event.target.dataset.changed = 'true';
+    return;
+  }
   settingsTouched = true;
   updateProcess();
-  if (completed) {
-    clearResults();
-    renderResult();
-    status('Settings changed. Process again to update the preview.');
-  }
+  if (completed) renderStatus();
 });
 
 async function loadConfig() {
@@ -285,9 +324,18 @@ async function loadConfig() {
     }
 
     const config = await response.json();
+    language.value = resolveLanguage(config.default_language);
+    translate();
+    refreshWorkspace();
+    if (document.body.dataset.view === 'docs') return;
+
     if (Number.isInteger(config.max_upload_bytes)) {
       maxBytes = config.max_upload_bytes;
-      $('limit').textContent = maxBytes / 1048576 + ' MiB';
+      $('formats').textContent = formats();
+    }
+
+    for (const [id, value] of [['autoProcess', config.auto_process], ['autoDownload', config.auto_download]]) {
+      if (!$(id).dataset.changed && typeof value === 'boolean') $(id).checked = value;
     }
 
     if (settingsTouched || busy) {
@@ -325,8 +373,25 @@ async function loadConfig() {
   }
 }
 
-if (location.protocol !== 'file:' && document.body.dataset.view !== 'docs') {
-  loadConfig();
+const configReady = (async () => {
+  await i18nReady;
+  if (!i18nLoaded) return;
+  refreshWorkspace();
+  if (location.protocol !== 'file:') await loadConfig();
+})();
+
+function processingParams() {
+  const resolution = $('resolution').value === 'custom'
+    ? $('customResolution').value
+    : $('resolution').value;
+  return new URLSearchParams({
+    mode: $('mode').value,
+    face_confidence: String(Number($('faceConfidence').value) / 100),
+    plate_confidence: String(Number($('plateConfidence').value) / 100),
+    max_resolution: resolution,
+    faces: String($('faces').checked),
+    plates: String($('plates').checked)
+  });
 }
 
 $('settings').addEventListener('submit', async event => {
@@ -335,19 +400,9 @@ $('settings').addEventListener('submit', async event => {
     return;
   }
 
-  const resolution = $('resolution').value === 'custom'
-    ? $('customResolution').value
-    : $('resolution').value;
-  const params = new URLSearchParams({
-    mode: $('mode').value,
-    face_confidence: String(Number($('faceConfidence').value) / 100),
-    plate_confidence: String(Number($('plateConfidence').value) / 100),
-    max_resolution: resolution,
-    faces: String($('faces').checked),
-    plates: String($('plates').checked)
-  });
-
+  const params = processingParams();
   clearResults();
+  processedOptions = params.toString();
   setBusy(true);
   renderResult();
   if (matchMedia('(max-width: 760px)').matches) {
@@ -359,19 +414,23 @@ $('settings').addEventListener('submit', async event => {
       item.result = await processImage(item.file, params);
       item.option.text = '✓ ' + item.label;
     } catch (error) {
-      item.error = error.message || 'Unable to connect to the server.';
-      item.option.text = 'Failed · ' + item.label;
+      item.error = () => t(error.key || 'connection') + (error.status ? ' (HTTP ' + error.status + ')' : '');
+      item.option.text = t('failed') + ' · ' + item.label;
     }
     completed++;
     if (item === items[selected]) renderResult();
-    else status('Processed ' + completed + ' of ' + items.length + '…');
+    else renderStatus();
   }
   completeProgress(performance.now() - progressStartedAt);
   setBusy(false);
   const ready = items.filter(item => item.result).length;
   $('zip').hidden = items.length < 2 || !ready;
-  $('zip').textContent = ready === items.length ? '↓ Download all (.zip)' : '↓ Download ' + ready + ' ready (.zip)';
+  updateZip();
   renderStatus();
+  if (ready && $('autoDownload').checked) {
+    if (items.length === 1) $('download').click();
+    else await downloadZip();
+  }
 });
 
 async function processImage(file, params) {
@@ -383,25 +442,13 @@ async function processImage(file, params) {
   });
 
   if (!response.ok) {
-    let message = 'Processing failed (HTTP ' + response.status + ').';
-
-    try {
-      const data = await response.json();
-      if (typeof data.detail === 'string') {
-        message = data.detail;
-      } else if (Array.isArray(data.detail)) {
-        message = data.detail.map(item => item.msg).join('; ');
-      }
-    } catch {
-      // Keep the generic HTTP error if the response isn't JSON.
-    }
-
-    throw new Error(message);
+    const key = {400: 'badImage', 413: 'tooLarge', 422: 'options'}[response.status] || 'failed';
+    throw Object.assign(new Error(), {key, status: response.status});
   }
 
   const blob = await response.blob();
   if (blob.type !== 'image/png') {
-    throw new Error('The server did not return a PNG image.');
+    throw Object.assign(new Error(), {key: 'png'});
   }
 
   const image = new Image();
@@ -410,21 +457,18 @@ async function processImage(file, params) {
     await image.decode();
   } catch (error) {
     URL.revokeObjectURL(image.src);
-    throw error;
+    throw Object.assign(new Error(), {key: 'png'});
   }
   const counts = [];
   if ($('faces').checked) {
-    counts.push([Number(response.headers.get('X-Faces-Detected')), 'face']);
+    counts.push([Number(response.headers.get('X-Faces-Detected')), 'faces']);
   }
   if ($('plates').checked) {
-    counts.push([Number(response.headers.get('X-Plates-Detected')), 'registration plate']);
+    counts.push([Number(response.headers.get('X-Plates-Detected')), 'plates']);
   }
 
-  const message = counts
-    .map(([count, label]) => count + ' ' + label + (count === 1 ? '' : 's'))
-    .join(' · ');
   return {
-    blob, url: image.src, message,
+    blob, url: image.src, counts,
     size: image.naturalWidth + ' × ' + image.naturalHeight,
     warning: counts.some(([count]) => count === 0)
   };
@@ -447,15 +491,15 @@ $('download').onclick = () => {
   if (result) download(result.url, outputName(file));
 };
 
-$('zip').onclick = async () => {
+$('zip').onclick = downloadZip;
+async function downloadZip() {
   const version = batchVersion;
   const entries = items.flatMap(({ file, result }, index) => result
     ? [{ name: (index + 1) + '-' + outputName(file), blob: result.blob }]
     : []);
   const button = $('zip');
-  const label = button.textContent;
   button.disabled = true;
-  button.textContent = 'Preparing ZIP…';
+  updateZip();
   try {
     const archive = await createZip(entries);
     if (version !== batchVersion) return;
@@ -463,9 +507,9 @@ $('zip').onclick = async () => {
     download(url, 'anonymized-images.zip');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (error) {
-    if (version === batchVersion) status(error.message, 'error');
+    if (version === batchVersion) status(() => t('zipError'), 'error');
   } finally {
     button.disabled = false;
-    if (version === batchVersion) button.textContent = label;
+    updateZip();
   }
-};
+}

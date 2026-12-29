@@ -1,0 +1,172 @@
+<#
+.SYNOPSIS
+    Installs ImageAnonymizer as a Windows service.
+
+.DESCRIPTION
+    Run from an extracted Windows release folder in an elevated PowerShell session:
+      powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1
+
+    The service runs as the virtual account NT SERVICE\ImageAnonymizer from
+    %ProgramFiles%\ImageAnonymizer. Existing settings.json and downloaded model
+    files are kept; other release files are replaced.
+
+.PARAMETER InstallDir
+    Installation folder. Defaults to %ProgramFiles%\ImageAnonymizer.
+
+.EXAMPLE
+    ./deploy/install-service.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$InstallDir
+)
+
+$ErrorActionPreference = 'Stop'
+
+$ServiceName = 'ImageAnonymizer'
+$ServiceDisplayName = 'ImageAnonymizer'
+$ServiceDescription = 'Masks faces and license plates in images through a local web UI and API.'
+$ServiceAccount = "NT SERVICE\$ServiceName"
+
+function Fail {
+    param([string]$Message)
+    [Console]::Error.WriteLine($Message)
+    exit 1
+}
+
+function Invoke-Sc {
+    param([string[]]$Arguments)
+    & sc.exe @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        Fail "sc.exe $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+    }
+}
+
+$principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Fail 'Run as Administrator.'
+}
+
+# The script lives in deploy/, so the release folder is one level up.
+$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.TrimEnd('\')
+
+if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'ImageAnonymizer.exe') -PathType Leaf)) {
+    Fail 'Run from an extracted Windows release.'
+}
+
+if (-not $InstallDir) {
+    $programFiles = $env:ProgramW6432
+    if (-not $programFiles) { $programFiles = $env:ProgramFiles }
+    $InstallDir = Join-Path $programFiles 'ImageAnonymizer'
+}
+
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+$targetRoot = (Resolve-Path -LiteralPath $InstallDir).Path.TrimEnd('\')
+
+$service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if ($service) {
+    if ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+        Write-Host "Stopping $ServiceName..."
+        try {
+            Stop-Service -Name $ServiceName -Force
+            $service.Refresh()
+            $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(60))
+        } catch {
+            Fail "Could not stop ${ServiceName}: $($_.Exception.Message)"
+        }
+    }
+}
+
+if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host "Installing to $targetRoot..."
+    try {
+        foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force) {
+            $destination = Join-Path $targetRoot $item.Name
+
+            if ($item.Name -ieq 'settings.json') {
+                # Keep saved settings across upgrades.
+                if (-not (Test-Path -LiteralPath $destination)) {
+                    Copy-Item -LiteralPath $item.FullName -Destination $destination -Force
+                }
+            } elseif ($item.Name -ieq 'models') {
+                # Keep existing model files and copy any that are missing.
+                New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                foreach ($model in Get-ChildItem -LiteralPath $item.FullName -Force) {
+                    $modelDestination = Join-Path $destination $model.Name
+                    if (-not (Test-Path -LiteralPath $modelDestination)) {
+                        Copy-Item -LiteralPath $model.FullName -Destination $modelDestination -Recurse -Force
+                    }
+                }
+            } elseif ($item.PSIsContainer) {
+                if (Test-Path -LiteralPath $destination) {
+                    Remove-Item -LiteralPath $destination -Recurse -Force
+                }
+                Copy-Item -LiteralPath $item.FullName -Destination $destination -Recurse -Force
+            } else {
+                Copy-Item -LiteralPath $item.FullName -Destination $destination -Force
+            }
+        }
+    } catch {
+        Fail "Cannot update ${targetRoot}. Stop any running ImageAnonymizer and try again. $($_.Exception.Message)"
+    }
+}
+
+$exe = Join-Path $targetRoot 'ImageAnonymizer.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    Fail "ImageAnonymizer.exe not found in $targetRoot."
+}
+
+$binPath = '"' + $exe + '" --server --skip-setup'
+
+if (-not $service) {
+    New-Service -Name $ServiceName -BinaryPathName $binPath -DisplayName $ServiceDisplayName -StartupType Automatic | Out-Null
+}
+
+$wmi = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'"
+if (-not $wmi) {
+    Fail "Service '$ServiceName' was not registered."
+}
+
+$result = Invoke-CimMethod -InputObject $wmi -MethodName Change -Arguments @{
+    PathName = $binPath
+    DisplayName = $ServiceDisplayName
+    StartMode = 'Automatic'
+    StartName = $ServiceAccount
+    StartPassword = ''
+}
+if ($result.ReturnValue -ne 0) {
+    Fail "Could not configure ${ServiceName} (Win32_Service.Change returned $($result.ReturnValue))."
+}
+
+Invoke-Sc -Arguments @('description', $ServiceName, $ServiceDescription)
+Invoke-Sc -Arguments @('failure', $ServiceName, 'reset=', '86400', 'actions=', 'restart/10000/restart/10000/restart/30000')
+
+& icacls.exe $targetRoot /grant "${ServiceAccount}:(OI)(CI)M" /Q | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Fail "Could not grant $ServiceAccount access to $targetRoot."
+}
+
+try {
+    Add-Type -AssemblyName System.Diagnostics.EventLog -ErrorAction SilentlyContinue
+    if (-not [System.Diagnostics.EventLog]::SourceExists($ServiceName)) {
+        [System.Diagnostics.EventLog]::CreateEventSource($ServiceName, 'Application')
+    }
+} catch {
+    Write-Warning "Could not register the '$ServiceName' event log source: $($_.Exception.Message)"
+}
+
+Write-Host "Starting $ServiceName..."
+try {
+    Start-Service -Name $ServiceName
+    $service = Get-Service -Name $ServiceName
+    $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(60))
+    Start-Sleep -Milliseconds 500
+    $service.Refresh()
+    if ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Running) {
+        Fail "Service '$ServiceName' stopped after starting. See Event Viewer > Windows Logs > Application (source '$ServiceName')."
+    }
+} catch {
+    Fail "Service '$ServiceName' failed to start: $($_.Exception.Message) See Event Viewer > Windows Logs > Application (source '$ServiceName')."
+}
+
+Write-Host "$ServiceName is installed in $targetRoot and running."

@@ -1,6 +1,10 @@
 # ImageAnonymizer
 
-A small .NET 10 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU.
+A small .NET 11 web app and API that blurs faces and license plates locally. It uses ONNX Runtime on the CPU.
+
+Set `DefaultLanguage` in `settings.json` to `"en"` (English, the default), `"fi"`, `"de"`, `"fr"`, `"sv"` or `"automatic"` and restart. Automatic mode checks the browser’s preferred languages in order, matches regional variants such as `fi-FI` and falls back to English. A manual selection takes precedence. The desktop app stores the selected language in the current user’s ImageAnonymizer profile (`%LOCALAPPDATA%\ImageAnonymizer\language.txt` on Windows). Browsers use a one-year cookie for the same host, shared across ports. Local storage provides a fallback for the same port when cookies are disabled.
+
+The workspace supports English, Finnish, German, French and Swedish. Translations live in `src/web/localizations/` as one JSON file per language (filename is the language code; the file contains `name`, optional `order`, and `messages`). Add a file there to add a language; missing message keys fall back to English, and the language menu is built from the folder automatically. Use **Licenses** in the top menu to read bundled notices. `GET /licenses` returns the documents as a JSON object keyed by filename or relative path. API documentation stays in English.
 
 ## Status
 
@@ -16,21 +20,42 @@ A small .NET 10 web app and API that blurs faces and license plates locally. It 
 
 On Linux and macOS, run `chmod +x ImageAnonymizer` if needed.
 
-**Desktop** opens the native window without configuration prompts. Its embedded web interface listens only on 127.0.0.1 using an automatically assigned port. Desktop mode uses built-in defaults, ignores server settings and stops when the window closes.
+**Desktop** opens the native window without configuration prompts. The web UI and API start on the address and port in `settings.json` and stop when the window closes. If the configured port is in use, the desktop window and its API use a free port for that launch only. `--server` fails on a port conflict. Both modes default to `http://127.0.0.1:5088`. A LAN or wildcard bind also exposes the desktop API to the network. The examples on `/docs` use the URL you opened.
 
-**Server** runs in the console and serves both the web interface and the API. It never opens a window or browser. Press Enter to accept each default. Subsequent launches let you reuse or edit the settings saved in `settings.json`. Press Ctrl+C to stop.
+**Server** runs in the console and serves both the web interface and the API. It never opens a window or browser. On first launch (no `settings.json`) press Enter to accept each default; later launches use saved settings directly. Press Ctrl+C to stop.
 
 For access from a phone on the same network, choose the computer's LAN IP when prompted. For example, if you bind to `192.168.1.20` on port `5088`, open `http://192.168.1.20:5088/` on the phone. The default `127.0.0.1` only works on the host. See [SECURITY.md](SECURITY.md) before enabling network access.
 
 Services and processes with redirected standard input reuse saved settings without prompting. If the file is missing, they create default settings bound to loopback.
 
+### Command-line options
+
+Run `ImageAnonymizer --help` for the full list. Every setting in `settings.json` has a matching option, for example `--port 5090`, `--address 0.0.0.0`, `--faces false`, `--max-upload-mib 25` or `--https true`. Options apply to that launch only and are not saved to `settings.json`; supplying any option skips the interactive settings prompt. Both `--option value` and `--option=value` work, and boolean options without a value mean `true`.
+
+`--verbose` prints debug details about startup, settings, model loading, requests and image processing, and shows full exception details on failure. Without it, startup errors print only a short message and framework request logs are hidden. `--skip-setup` skips the first-run interactive prompts and writes default settings when `settings.json` is missing (used by the VS Code debug configurations).
+
+### CLI batch conversion
+
+Convert one image or every supported image in a folder to masked PNGs without starting the server:
+
+```sh
+ImageAnonymizer --input photo.jpg --output masked.png
+ImageAnonymizer --input images/ --output masked/
+```
+
+`--output` accepts an explicit PNG file (single input) or a directory. Folder input processes supported image files at the top level into `<name>-blurred.png`. The `--faces`, `--plates`, confidence and resolution options from `settings.json` apply, and `--mode blur|pixelate|solid` selects the mask. Exit codes: `0` success, `1` processing/input failure, `2` invalid arguments. `--input` and `--output` must be used together.
+
 The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. An entry with `"url": null` uses only the local file and requires `sha256`. Change server settings in `settings.json`, then restart.
 
-With default server settings, open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
+With default server settings, open `http://localhost:5088/` for the web app or `/docs` for the API reference.
 
-The desktop window and browser share a responsive interface. Choose, drop or paste one or more images. Set the masks once and process the batch. Each image is sent separately to `/blur`. Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+The desktop window and browser share a responsive interface. Choose, drop or paste one or more images. Processing starts on upload by default. Turn off **Process on upload** to review the settings first. **Download automatically** saves a PNG for one image or a ZIP of successful results for a batch, including when you process manually. Browser download permissions apply.
 
-Review each result before sharing. Download the selected PNG or save all successful PNGs in a ZIP built locally in the browser. Failed images are marked in the list and excluded from the ZIP. Changing settings clears all results. Choosing new files replaces the batch.
+Set `AutoProcess` (default `true`) and `AutoDownload` (default `false`) in `settings.json` and restart to change the defaults. The UI toggles apply to the current page. `GET /config` exposes these as `auto_process` and `auto_download`.
+
+Each image is sent separately to `/blur`. Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+
+Review each result before sharing. Download the selected PNG or save all successful PNGs in a ZIP built locally in the browser. Failed images are marked in the list and excluded from the ZIP. Changing mask settings keeps the current comparison and downloads available. Press **Process image** again to apply the new settings to the selection. Choosing new files replaces the batch.
 
 ### HTTPS
 
@@ -47,13 +72,11 @@ Set `Https` to `true` in `settings.json` to serve the app over HTTPS on the conf
 - Without `CertificatePath`, Kestrel uses the ASP.NET Core development certificate (create it with `dotnet dev-certs https`).
 - `CertificatePath` accepts a PFX/P12 file (with optional `CertificatePassword`), or a PEM/CRT file. For a PEM certificate with a separate private key, also set `CertificateKeyPath`; a combined PEM file containing both can use `CertificatePath` alone.
 - Certificate paths are resolved from the app folder unless absolute. Publishing removes extra files from the publish folder, so prefer an absolute path outside it.
-- When HTTPS is enabled, use `https://` in the web app, `/docs`, `/swagger` and API URLs.
+- When HTTPS is enabled, use `https://` in the web app, `/docs` and API URLs.
 
 ## Publish
 
-Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, `-SelfContained` to include .NET, or `-IncludeModels` to bundle the checksum-verified models for offline use (in the release `models/` folder). Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and downloaded model files, and drops debug symbols, import libraries and other unused files.
-
-For an offline desktop app, run `./Publish.App.ps1`. It builds self-contained single-file releases into `dist/<rid>`: one executable next to `models/`, `web/` and the config files, with a `models.json` that points at `models/` and never downloads, and a default `settings.json` (configurable with `-Address` and `-Port`). The executable opens the desktop window by default; see the launch modes above. Models are taken from `models/`, a previous release, `publish/<rid>`, or downloaded and verified on demand.
+Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, compressed and trimmed single-file releases into `dist/<rid>`: one executable next to `models/`, `web/` and the config files, with a `models.json` that points at `models/` and never downloads, and a default `settings.json` (configurable with `-Address` and `-Port`). The executable opens the desktop window by default; see the launch modes above. Models are taken from the model cache, a previous release, or downloaded and verified on demand. The release workflow attaches these offline archives (models included) to GitHub Releases.
 
 ## API
 
@@ -73,16 +96,21 @@ The app listens on localhost by default and has no login. Built-in HTTPS (see [H
 
 ## Linux service
 
-Install the ASP.NET Core 10 runtime and extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f`.
+Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f`.
+
+## Windows service
+
+Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer` and view logs in Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
 
 ## Test it
 
 Publish a target and run both integration suites:
 
 ```sh
-./Publish.ps1 -Runtime linux-arm64
-python tests/smoke.py publish/linux-arm64
-python tests/examples.py publish/linux-arm64
+./scripts/Publish.App.ps1 -Runtime linux-arm64
+python tests/smoke.py dist/linux-arm64
+python tests/examples.py dist/linux-arm64
+python tests/cli.py dist/linux-arm64
 ```
 
 `tests/smoke.py` checks startup, routes, output format and size, and bad options on a synthetic image. `tests/examples.py` submits the images in `examples/` and asserts positive face and plate detections. Neither is an accuracy benchmark.
@@ -97,11 +125,8 @@ Original code is MIT licensed. Third-party components have their own terms; see 
 
 ## Source layout
 
-- `Program.cs` configures Kestrel, Swagger and application lifetime.
-- `StartupSettings.cs` handles launch options, first-run setup and TLS certificates.
-- `DesktopHost.cs` manages Photino and desktop shutdown. `WindowsConsole.cs` connects the Windows server to a console.
-- `ModelLoader.cs` prepares verified models for `Detectors.cs`.
-- `AppEndpoints.cs` maps the UI and API routes. `ImageOps.cs` handles image transformations.
-- `web/index.html` contains the workspace and API reference. Each has its own CSS and JavaScript in `web/`. Restart the server after changing these files.
+- `src/` contains the .NET project: `Program.cs` configures Kestrel and application lifetime; `StartupSettings.cs` handles launch options, first-run setup and TLS certificates; `DesktopHost.cs` manages Photino and desktop shutdown; `WindowsConsole.cs` connects the Windows server to a console; `ModelLoader.cs` prepares verified models for `Detectors.cs`; `AppEndpoints.cs` maps the UI and API routes; `ImageOps.cs` handles image transformations.
+- `src/web/` contains the workspace, API reference, CSS, JavaScript and `localizations/`. Restart the server after changing these files.
+- `scripts/` contains `Publish.App.ps1`, the single release builder.
 
 For smoke tests on machines with a read-only certificate store, set `IMAGEANONYMIZER_TEST_PFX` to a temporary test PFX with password `test`. Otherwise the test harness uses `dotnet dev-certs`.

@@ -309,10 +309,11 @@ sealed class ModelPool : IDisposable
             try
             {
                 models.Add((path, new InferenceSession(path, options)));
+                AppLog.Debug($"Loaded {kind} model {path}");
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine($"Skipping {kind} model {path}: {exception.Message}");
+                AppLog.Error($"Skipping {kind} model {path}", exception);
             }
         }
 
@@ -337,8 +338,7 @@ sealed class ModelPool : IDisposable
             catch (Exception exception)
             {
                 lastError = exception;
-                Console.Error.WriteLine(
-                    $"Detector {kind} model {model.Path} failed; trying next model: {exception.Message}");
+                AppLog.Error($"Detector {kind} model {model.Path} failed; trying next model", exception);
                 model.Session.Dispose();
                 models.RemoveAt(0);
             }

@@ -11,6 +11,8 @@ if (location.protocol === 'file:') {
   });
 } else {
   document.getElementById('docsLink').href = './docs';
+  const endpoint = new URL('./blur', location.href).href;
+  for (const element of document.querySelectorAll('.blur-url')) element.textContent = endpoint;
 }
 
 for (const button of document.querySelectorAll('[data-copy]')) {

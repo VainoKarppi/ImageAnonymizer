@@ -51,6 +51,12 @@ def server(app_dir):
             invalid = subprocess.run([str(exe), '--unknown'], cwd=root, stdin=subprocess.DEVNULL,
                                      capture_output=True, timeout=30)
             assert invalid.returncode == 2 and b'--server' in invalid.stderr
+            help_result = subprocess.run([str(exe), '--help'], cwd=root, stdin=subprocess.DEVNULL,
+                                         capture_output=True, timeout=30)
+            assert help_result.returncode == 0 and b'--port' in help_result.stdout and b'--verbose' in help_result.stdout
+            bad_port = subprocess.run([str(exe), '--port', '99999'], cwd=root, stdin=subprocess.DEVNULL,
+                                      capture_output=True, timeout=30)
+            assert bad_port.returncode == 2 and b'Invalid value for --port' in bad_port.stderr
             assert not (root / 'settings.json').exists()
             proc = subprocess.Popen([str(exe), '--server'], cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 30
@@ -65,6 +71,7 @@ def server(app_dir):
             settings = json.loads((root / 'settings.json').read_text())
             assert settings['MaxResolution'] == 1440 and settings['Faces'] and settings['Plates']
             assert not settings.get('Https', False)
+            assert settings['DefaultLanguage'] == 'en'
 
             def launch(https):
                 nonlocal proc
@@ -76,6 +83,10 @@ def server(app_dir):
                     sock.bind(('127.0.0.1', 0))
                     settings['Port'] = sock.getsockname()[1]
                 settings['Https'] = https
+                if https:
+                    settings['DefaultLanguage'] = 'automatic'
+                    settings['AutoProcess'] = False
+                    settings['AutoDownload'] = True
                 if https:
                     cert = pathlib.Path(temp) / 'test-cert.pfx'
                     # Allow an ephemeral test PFX on machines with a read-only certificate store.
@@ -106,7 +117,12 @@ def server(app_dir):
                     except OSError:
                         time.sleep(1)
 
-            yield Server(launch(False), launch)
+            base = launch(False)
+            # Server mode must fail instead of silently publishing on a different port.
+            conflict = subprocess.run([str(exe), '--server'], cwd=root, stdin=subprocess.DEVNULL,
+                                      capture_output=True, timeout=60)
+            assert conflict.returncode == 1 and b'address already in use' in conflict.stderr.lower(), conflict.stderr
+            yield Server(base, launch)
         finally:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
