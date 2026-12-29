@@ -33,6 +33,11 @@ if (OperatingSystem.IsWindows() && (server || batch))
     WindowsConsole.Connect();
 }
 
+if (cli.LogToFile)
+{
+    AppLog.EnableFileLog(cli.LogFilePath, AppContext.BaseDirectory);
+}
+
 try
 {
     cli.ApplyTo(new Settings());
@@ -76,7 +81,31 @@ if (!server && !desktopChild && !batch && OperatingSystem.IsWindows() && !isDotn
     }
 }
 
-AppLog.Debug($"Starting ImageAnonymizer ({args.Length} argument(s)): {string.Join(' ', args)}");
+AppLog.Debug($"Starting ImageAnonymizer ({args.Length} argument(s)): {RedactArgs(args)}");
+
+static string RedactArgs(string[] arguments)
+{
+    var result = new List<string>(arguments.Length);
+    for (int i = 0; i < arguments.Length; i++)
+    {
+        var argument = arguments[i];
+        if (argument == "--certificate-password")
+        {
+            result.Add(argument);
+            if (i + 1 < arguments.Length) result.Add("***");
+            i++;
+        }
+        else if (argument.StartsWith("--certificate-password=", StringComparison.Ordinal))
+        {
+            result.Add("--certificate-password=***");
+        }
+        else
+        {
+            result.Add(argument);
+        }
+    }
+    return string.Join(' ', result);
+}
 
 try
 {

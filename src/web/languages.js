@@ -43,15 +43,29 @@ function resolveLanguage(defaultLanguage = fallbackCode, browserLanguages = navi
     .find(code => languageCodes.includes(code)) || fallbackCode;
 }
 
-function t(key, ...values) {
+function messageTemplate(key) {
   const template = messages.get(language.value)?.[key] ?? fallbackMessages[key];
-  if (typeof template !== 'string') return key;
-  return template.replace(/\{(\d+)\}/g, (_, i) => values[i]);
+  return typeof template === 'string' ? template : key;
 }
+
+function t(key, ...values) {
+  return messageTemplate(key).replace(/\{(\d+)\}/g, (_, i) => values[i]);
+}
+
+// Keep the original code nodes in English placeholder order across language changes.
+// They include live endpoint URLs. Translated prose is always plain text.
+const richMessages = Array.from(document.querySelectorAll('[data-rich]'), element => ({
+  element, codes: Array.from(element.querySelectorAll('code'))
+}));
 
 function translate() {
   if (!languageCodes.length) return;
   document.documentElement.lang = language.value;
+  if (document.body.dataset.view === 'docs') document.title = t('apiTitle') + ' · Image Anonymizer';
+  for (const { element, codes } of richMessages) {
+    const parts = messageTemplate(element.dataset.rich).split(/\{(\d+)\}/);
+    element.replaceChildren(...parts.map((part, i) => i % 2 ? codes[part] : part));
+  }
   for (const element of document.querySelectorAll('[data-text]')) {
     element.textContent = t(element.dataset.text);
   }
@@ -142,14 +156,23 @@ const documentList = document.getElementById('documentList');
 const licenseText = document.getElementById('licenseText');
 document.getElementById('licenses').onclick = async () => {
   licenseDialog.showModal();
-  if (documentList.length) return;
+  if (documentList.length) {
+    documentList.selectedIndex = 0;
+    documentList.onchange();
+    return;
+  }
   licenseText.textContent = '…';
   try {
     const response = await fetch('./licenses');
     if (!response.ok) throw Error();
     const documents = await response.json();
-    if (!Object.keys(documents).length) throw Error();
-    documentList.replaceChildren(...Object.keys(documents).map(name => new Option(name)));
+    const names = Object.keys(documents);
+    if (!names.length) throw Error();
+    // Published builds put LICENSE alongside third-party notices in licenses/.
+    const own = names.indexOf('LICENSE');
+    if (own > 0) names.unshift(...names.splice(own, 1));
+    documentList.replaceChildren(...names.map(name => new Option(name)));
+    documentList.selectedIndex = 0;
     documentList.onchange = () => {
       licenseText.textContent = documents[documentList.value];
       licenseText.scrollTop = 0;

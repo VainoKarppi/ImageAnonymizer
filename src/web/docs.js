@@ -39,13 +39,17 @@ for (const button of document.querySelectorAll('[data-copy]')) {
         }
       }
 
-      button.textContent = 'Copied';
+      button.dataset.text = 'copied';
     } catch {
-      button.textContent = 'Select code to copy';
+      button.dataset.text = 'copyFailed';
     }
 
+    const label = () => i18nLoaded ? t(button.dataset.text)
+      : {copy: 'Copy', copied: 'Copied', copyFailed: 'Select and copy the code manually'}[button.dataset.text];
+    button.textContent = label();
     setTimeout(() => {
-      button.textContent = 'Copy';
+      button.dataset.text = 'copy';
+      button.textContent = label();
     }, 1500);
   });
 }

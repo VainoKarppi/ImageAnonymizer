@@ -59,7 +59,7 @@ Wants=network-online.target
 User=imageanonymizer
 Group=imageanonymizer
 WorkingDirectory=/opt/imageanonymizer
-ExecStart=/opt/imageanonymizer/ImageAnonymizer --server
+ExecStart=/opt/imageanonymizer/ImageAnonymizer --server --log-file
 Restart=on-failure
 RestartSec=10
 Environment=DOTNET_EnableDiagnostics=0

@@ -49,6 +49,8 @@ Run `ImageAnonymizer --help` for the full list. Every setting in `settings.json`
 
 `--verbose` prints debug details about startup, settings, model loading, requests and image processing, and shows full exception details on failure. Without it, startup errors print only a short message and framework request logs are hidden. `--skip-setup` skips the first-run interactive prompts and writes default settings when `settings.json` is missing (used by the VS Code debug configurations).
 
+`--log-file [path]` also writes console output (startup lines, errors and, with `--verbose`, debug/request logs) to a timestamped file. Without a path it uses `ImageAnonymizer.log` in the app folder; a relative path is resolved from the app folder. The file is capped at 2 MiB: when full, the oldest half is dropped on a line boundary. If the file or folder cannot be written, file logging is silently disabled without stopping the app. The service installers pass `--log-file`, while their native logs remain available too (`journalctl -u imageanonymizer` / Windows Event Viewer).
+
 ### CLI batch conversion
 
 Convert one image or every supported image in a folder to masked PNGs without starting the server:
@@ -156,11 +158,11 @@ Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, c
 
 ### Linux service
 
-Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f`.
+Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f` (systemd `Restart=on-failure` restarts crashes). The unit also passes `--log-file`, writing `/opt/imageanonymizer/ImageAnonymizer.log` (2 MiB capped).
 
 ### Windows service
 
-Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer` and view logs in Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
+Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. The installer shows the release folder, install folder, effective settings, service account, command and log file, and asks for confirmation before making changes; pass `-InstallDir` to choose another folder or `-Force` to skip the prompt. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer`. Windows service recovery actions restart the process after failures (reset daily; 10s, 10s, 30s delays); Task Scheduler is not used. Logs are written to `ImageAnonymizer.log` in the install folder (2 MiB capped) and errors go to Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
 
 ## Security
 

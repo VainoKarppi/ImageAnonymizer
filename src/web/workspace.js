@@ -468,10 +468,11 @@ $('saveDefaults').onclick = async () => {
       })
     });
     if (!response.ok) throw Error();
-    message.textContent = t('defaultsSaved');
+    message.dataset.text = 'defaultsSaved';
   } catch {
-    message.textContent = t('defaultsError');
+    message.dataset.text = 'defaultsError';
   } finally {
+    message.textContent = t(message.dataset.text);
     message.hidden = false;
     updateProcess();
   }
@@ -488,10 +489,11 @@ $('resetDefaults').onclick = async () => {
     settingsTouched = false;
     for (const id of ['autoProcess', 'autoDownload']) delete $(id).dataset.changed;
     await loadConfig();
-    message.textContent = t('defaultsReset');
+    message.dataset.text = 'defaultsReset';
   } catch {
-    message.textContent = t('defaultsResetError');
+    message.dataset.text = 'defaultsResetError';
   } finally {
+    message.textContent = t(message.dataset.text);
     message.hidden = false;
     $('resetDefaults').disabled = false;
     updateProcess();

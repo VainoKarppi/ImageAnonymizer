@@ -48,7 +48,7 @@ static class StartupSettings
             cli.ApplyTo(settings);
             settings.Validate();
             AppLog.Debug("Applied command-line overrides: " + string.Join(", ",
-                cli.Overrides.Select(pair => $"{pair.Key}={pair.Value}")));
+                cli.Overrides.Select(pair => $"{pair.Key}={(pair.Key == "--certificate-password" ? "***" : pair.Value)}")));
         }
 
         return settings;
