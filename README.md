@@ -6,6 +6,8 @@ Blur faces and license plates in photos — fast, offline and private. All proce
 
 Works on Windows, Linux and macOS.
 
+See [FEATURES.md](FEATURES.md) for the complete list of implemented features.
+
 ## Download and run
 
 1. Download the latest release for your computer from [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest) and extract it.
@@ -35,7 +37,7 @@ ImageAnonymizer --input photo.jpg --output masked.png
 ImageAnonymizer --input photos/ --output masked/
 ```
 
-Add options such as `--mode solid`, `--faces false` or `--plates true` to control the result. Run `ImageAnonymizer --help` for all options.
+`--input` and `--output` paths can be absolute or relative to the current working directory. Add options such as `--mode solid`, `--faces false` or `--plates true` to control the result. Run `ImageAnonymizer --help` for all options.
 
 ## Use the API
 
