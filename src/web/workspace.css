@@ -248,8 +248,15 @@ header > div { height: clamp(56px, 8vh, 78px) }
   width: auto; height: 40px; margin: 0; background-color: #203d4c;
   color: white; border: 1px solid #ffffff40; color-scheme: dark;
 }
-.replace { color: var(--brand-dark); background: var(--soft); text-align: center }
-.replace:hover, #toolbar button:enabled:hover { background: #ccede6 }
+.replace {
+  color: white;
+  background: var(--brand);
+  border: 1px solid var(--brand-dark);
+  text-align: center;
+  box-shadow: 0 2px 6px #06594d2e;
+}
+.replace:hover { background: var(--brand-dark); color: white }
+#toolbar button:enabled:hover { background: #ccede6 }
 #licenseDialog {
   width: min(94vw, 820px); max-width: 94vw; padding: 0 20px 20px;
   color: var(--ink); border: none; border-radius: 16px; box-shadow: 0 24px 80px #0005;
@@ -337,7 +344,15 @@ legend, label, button, .secondary { font-weight: 600 }
 .automation .target { border: 0; margin: 0; padding: 3px 0; min-height: 34px }
 .defaults { display: flex; flex-direction: column; gap: 6px }
 .defaults-actions { display: flex; flex-wrap: wrap; gap: 8px }
-.defaults-actions button { flex: 1 1 auto; padding: 12px 10px }
+.defaults-actions button {
+  flex: 1 1 auto;
+  padding: 12px 10px;
+  background: #eff8f6;
+  color: var(--brand-dark);
+  border: 1.5px solid var(--brand);
+  font-weight: 700;
+}
+.defaults-actions button:enabled:hover { background: #d5efe9; border-color: var(--brand-dark) }
 .defaults .hint { margin: 0; text-align: center }
 input { accent-color: var(--brand) }
 input[type=checkbox] {
