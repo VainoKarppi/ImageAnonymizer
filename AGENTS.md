@@ -29,5 +29,5 @@ Run the published executable with `--server` using the default settings, open `h
 
 ## Rules
 - Never commit `settings.json`, `settings-local.json`, `dist/`, `bin/`, `obj/` or downloaded `*.onnx` files.
-- Keep `src/web/index.html` docs and `README.md` in sync when changing routes or options.
+- Keep `src/web/index.html` docs, `DEVELOPERS.md` and `README.md` in sync when changing routes or options.
 - On failure, report the exact command, output and whether the models downloaded successfully.
