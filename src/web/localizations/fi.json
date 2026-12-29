@@ -16,7 +16,7 @@
     "choose": "Valitse kuvat",
     "upload": "Lisää kuvia",
     "drop": "Pudota kuvat tähän",
-    "formats": "JPEG, PNG tai WebP · Enintään {0} / kuva",
+    "formats": "JPEG, PNG, WebP, BMP, AVIF, TIFF tai PDF · Enintään {0} / kuva",
     "paste": "Tai liitä leikepöydältä",
     "original": "Alkuperäinen",
     "processed": "Käsitelty",
@@ -60,7 +60,7 @@
     "badImage": "Kuvaa ei tueta tai se ylittää 24 megapikseliä.",
     "tooLarge": "Liian suuri tiedosto.",
     "options": "Virheelliset asetukset.",
-    "png": "Virheellinen PNG-vastaus.",
+    "png": "Virheellinen kuvavastaus.",
     "preparing": "Luodaan ZIP-tiedostoa…",
     "zipError": "ZIP-tiedoston luonti epäonnistui. Kokeile pienempää erää.",
     "saveDefaults": "Tallenna oletuksena",
@@ -78,6 +78,12 @@
     "done": "Valmis",
     "editCanvas": "Peitettävä alue",
     "deleteMask": "Poista peite",
-    "redo": "Tee uudelleen"
+    "redo": "Tee uudelleen",
+    "outputFormat": "Tulosteen tiedostomuoto",
+    "pngFormat": "PNG (häviötön)",
+    "jpegFormat": "JPEG",
+    "webpFormat": "WebP",
+    "outputFormatHint": "JPEG ja WebP vaativat enemmän suoritintehoa.",
+    "downloadFormat": "Lataa {0}"
   }
 }

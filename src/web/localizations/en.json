@@ -16,7 +16,7 @@
     "choose": "Choose images",
     "upload": "Add photos",
     "drop": "Drop images here",
-    "formats": "JPEG, PNG or WebP · Up to {0} each",
+    "formats": "JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF · Up to {0} each",
     "paste": "Or paste from your clipboard",
     "original": "Original",
     "processed": "Processed",
@@ -60,7 +60,7 @@
     "badImage": "Unsupported image or over 24 megapixels.",
     "tooLarge": "File too large.",
     "options": "Invalid settings.",
-    "png": "Invalid PNG response.",
+    "png": "Invalid image response.",
     "preparing": "Preparing ZIP…",
     "zipError": "ZIP failed. Try a smaller batch.",
     "saveDefaults": "Save as default",
@@ -78,6 +78,12 @@
     "done": "Done",
     "editCanvas": "Mask drawing area",
     "deleteMask": "Delete mask",
-    "redo": "Redo"
+    "redo": "Redo",
+    "outputFormat": "Output format",
+    "pngFormat": "PNG (lossless)",
+    "jpegFormat": "JPEG",
+    "webpFormat": "WebP",
+    "outputFormatHint": "JPEG and WebP use more CPU to encode.",
+    "downloadFormat": "Download {0}"
   }
 }

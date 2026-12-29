@@ -62,7 +62,11 @@ $('lightbox').onclick = event => {
 };
 $('lightbox').onclose = () => $('stage').append($('comparison'));
 
-const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+const supportedTypes = [
+  'image/jpeg', 'image/png', 'image/webp', 'image/bmp', 'image/x-ms-bmp',
+  'image/avif', 'image/tiff', 'application/pdf'
+];
+const supportedExtension = /\.(jpe?g|png|webp|bmp|avif|tiff?|pdf)$/i;
 
 function formatDuration(ms) {
   return ms < 1000
@@ -120,7 +124,7 @@ function completeProgress(elapsedMs) {
   progressHideTimer = setTimeout(() => {
     progressHideTimer = null;
     clearProgress();
-  }, 2000);
+  }, 1000);
 }
 
 let currentStatus = () => t('check');
@@ -135,6 +139,12 @@ function formats() {
   return t('formats', maxBytes / 1048576 + ' MiB');
 }
 
+function updateDownloadLabel() {
+  const result = items[selected]?.result;
+  const format = result?.format === 'jpeg' ? 'JPEG' : result?.format === 'webp' ? 'WebP' : 'PNG';
+  $('download').textContent = t('downloadFormat', format);
+}
+
 function updateZip() {
   const ready = items.filter(item => item.result).length;
   $('zip').textContent = $('zip').disabled ? t('preparing')
@@ -143,6 +153,7 @@ function updateZip() {
 
 function refreshWorkspace() {
   $('formats').textContent = formats();
+  updateDownloadLabel();
   if (!items.length) $('fileInfo').textContent = t('empty');
   else if (items[selected].previewFailed) previewError();
   for (const item of items) {
@@ -169,7 +180,7 @@ function updateProcess() {
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['file', 'mode', 'resolution', 'faceConfidence', 'plateConfidence', 'faces', 'plates']) {
+  for (const id of ['file', 'mode', 'outputFormat', 'resolution', 'faceConfidence', 'plateConfidence', 'faces', 'plates']) {
     $(id).disabled = value;
   }
   $('edit').disabled = value;
@@ -188,6 +199,7 @@ function clearResults() {
     item.editOps = null;
     item.editHistory = null;
     item.editRedo = null;
+    item.autoFallback = false;
     item.error = '';
     item.option.text = item.label;
   }
@@ -199,6 +211,7 @@ function clearResults() {
 
 function renderResult() {
   const { result } = items[selected];
+  const comparison = $('comparison');
   $('download').disabled = !result || editing;
   $('edit').hidden = !result || editing;
   $('edit').disabled = busy;
@@ -206,10 +219,24 @@ function renderResult() {
   $('processed').removeAttribute('src');
   if (result) {
     $('processed').src = result.url;
-    $('processed').hidden = $('overlay').hidden = $('processedMeta').hidden = false;
+    $('processed').hidden = $('processedMeta').hidden = false;
+    const single = !editing && ($('original').naturalWidth === 0 || items[selected].previewFailed);
+    comparison.classList.toggle('single', single);
+    $('original').hidden = single;
+    $('overlay').hidden = single;
+    if (single) {
+      if (result.width && result.height) {
+        comparison.style.setProperty('--ratio', result.width / result.height);
+      }
+      $('stage').hidden = $('expand').hidden = false;
+    }
     $('processedMeta').textContent = '→ ' + result.size;
-    split(50);
+    if (!single) split(50);
+  } else {
+    comparison.classList.remove('single');
+    $('original').hidden = false;
   }
+  updateDownloadLabel();
   renderStatus();
 }
 
@@ -234,12 +261,15 @@ function preview(index) {
   endEdit();
   selected = index;
   const { file, url } = items[index];
+  items[index].previewFailed = false;
   $('images').selectedIndex = index;
   $('prev').disabled = index === 0;
   $('next').disabled = index === items.length - 1;
   $('toolbar').hidden = items.length === 1;
   $('empty').hidden = true;
   $('stage').hidden = $('expand').hidden = true;
+  $('comparison').classList.remove('single');
+  $('original').hidden = false;
   $('originalMeta').textContent = '';
   $('fileInfo').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(2) + ' MiB';
   $('original').src = url;
@@ -248,15 +278,19 @@ function preview(index) {
 
 $('original').onload = () => {
   const { naturalWidth, naturalHeight } = $('original');
+  items[selected].previewFailed = false;
+  $('comparison').classList.remove('single');
+  $('original').hidden = false;
   $('comparison').style.setProperty('--ratio', naturalWidth / naturalHeight);
   $('originalMeta').textContent = naturalWidth + ' × ' + naturalHeight;
   $('stage').hidden = $('expand').hidden = false;
-  if (items[selected].result) split(50);
+  if (items[selected].result) renderResult();
 };
 $('original').onerror = previewError;
 function previewError() {
   items[selected].previewFailed = true;
   $('fileInfo').textContent = items[selected].file.name + ' · ' + t('invalid');
+  if (items[selected].result) renderResult();
 };
 $('prev').onclick = () => preview(selected - 1);
 $('next').onclick = () => preview(selected + 1);
@@ -268,7 +302,7 @@ async function selectFiles(files) {
   await configReady;
   if (document.body.dataset.view !== 'app' || $('licenseDialog').open || busy || $('lightbox').open || !files.length) return;
   const valid = files.filter(file => file.size <= maxBytes &&
-    (file.type ? supportedTypes.includes(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name)));
+    (file.type ? supportedTypes.includes(file.type) || supportedExtension.test(file.name) : supportedExtension.test(file.name)));
   const skipped = files.length - valid.length;
   const warning = () => t('skipped') + ': ' + skipped + '. ' + formats();
   if (!valid.length) return status(warning, 'error');
@@ -351,6 +385,11 @@ async function loadConfig() {
 
     const config = await response.json();
     $('defaults').hidden = !config.can_save_defaults;
+    $('outputFormatGroup').hidden = !config.enable_output_format_selection;
+    if (typeof config.output_format === 'string'
+      && [...$('outputFormat').options].some(option => option.value === config.output_format)) {
+      $('outputFormat').value = config.output_format;
+    }
     language.value = resolveLanguage(config.default_language);
     translate();
     refreshWorkspace();
@@ -424,7 +463,8 @@ $('saveDefaults').onclick = async () => {
         plate_confidence: Number($('plateConfidence').value) / 100,
         auto_process: $('autoProcess').checked,
         auto_download: $('autoDownload').checked,
-        default_language: language.value
+        default_language: language.value,
+        output_format: $('outputFormat').value
       })
     });
     if (!response.ok) throw Error();
@@ -471,6 +511,7 @@ function processingParams() {
     : $('resolution').value;
   return new URLSearchParams({
     mode: $('mode').value,
+    output_format: $('outputFormat').value,
     face_confidence: String(Number($('faceConfidence').value) / 100),
     plate_confidence: String(Number($('plateConfidence').value) / 100),
     max_resolution: resolution,
@@ -527,9 +568,32 @@ $('settings').addEventListener('submit', async event => {
   }
 });
 
+async function normalizeUpload(file) {
+  const isAvif = file.type === 'image/avif' || /\.avif$/i.test(file.name);
+  if (!isAvif) return file;
+  // AVIF decoding is unavailable in the bundled native image codec, so decode
+  // it in the browser (which supports AVIF) and send a PNG to the server.
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    return blob ? new File([blob], file.name.replace(/\.avif$/i, '.png'), { type: 'image/png' }) : file;
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function processImage(file, params) {
   const form = new FormData();
-  form.append('file', file);
+  form.append('file', await normalizeUpload(file));
   const response = await fetch('./blur?' + params, {
     method: 'POST',
     body: form
@@ -541,7 +605,7 @@ async function processImage(file, params) {
   }
 
   const blob = await response.blob();
-  if (blob.type !== 'image/png') {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(blob.type)) {
     throw Object.assign(new Error(), {key: 'png'});
   }
 
@@ -563,14 +627,17 @@ async function processImage(file, params) {
 
   const width = Number(response.headers.get('X-Output-Width')) || image.naturalWidth;
   const height = Number(response.headers.get('X-Output-Height')) || image.naturalHeight;
+  const outputType = (response.headers.get('Content-Type') || 'image/png').split(';')[0].trim();
+  const format = outputType === 'image/jpeg' ? 'jpeg' : outputType === 'image/webp' ? 'webp' : 'png';
+  const extension = format === 'jpeg' ? '.jpg' : format === 'webp' ? '.webp' : '.png';
   const masks = (response.headers.get('X-Masks') || '')
     .split(';')
     .map(part => part.split(',').map(Number))
     .filter(([x, y, w, h]) => [x, y, w, h].every(Number.isFinite) && w > 0 && h > 0)
-    .map(([x, y, w, h]) => ({ shape: 'rect', method: params.get('mode') || 'blur', x, y, w, h }));
+    .map(([x, y, w, h]) => ({ shape: 'rect', method: params.get('mode') || 'blur', x, y, w, h, auto: true }));
 
   return {
-    blob, url: image.src, counts, width, height, masks,
+    blob, url: image.src, counts, width, height, format, extension, masks,
     size: image.naturalWidth + ' × ' + image.naturalHeight,
     warning: counts.some(([count]) => count === 0)
   };
@@ -864,7 +931,9 @@ async function commitEditResult() {
   if (!edit) return;
   const { item, committed } = edit;
   const version = item.editVersion = (item.editVersion || 0) + 1;
-  edit.pending = new Promise(resolve => committed.toBlob(resolve, 'image/png'));
+  const format = item.result?.format || 'png';
+  const type = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png';
+  edit.pending = new Promise(resolve => committed.toBlob(resolve, type, format === 'png' ? undefined : 0.9));
   const blob = await edit.pending;
   if (!blob || item.editVersion !== version || !item.result) return;
   const url = URL.createObjectURL(blob);
@@ -905,7 +974,7 @@ async function enterEdit() {
   if (!item.editHistory) item.editHistory = [];
   if (!item.editRedo) item.editRedo = [];
 
-  const reconstruct = Boolean(item.result.masks?.length);
+  let reconstruct = Boolean(item.result.masks?.length) && !item.autoFallback;
   const image = new Image();
   let width;
   let height;
@@ -914,8 +983,16 @@ async function enterEdit() {
     try {
       await image.decode();
     } catch {
-      return;
+      // The browser cannot preview this input format (for example TIFF or PDF):
+      // fall back to the server result so manual masks still work.
+      reconstruct = false;
+      item.autoFallback = true;
+      item.editOps = item.editOps.filter(op => !op.auto);
+      item.editHistory = [];
+      item.editRedo = [];
     }
+  }
+  if (reconstruct) {
     if (items[selected] !== item || busy || editing) return;
     width = item.result.width || image.naturalWidth;
     height = item.result.height || image.naturalHeight;
@@ -1212,21 +1289,21 @@ function download(url, name) {
   link.click();
 }
 
-function outputName(file) {
+function outputName(file, result) {
   const stem = file.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
-  return (stem || 'image') + '-blurred.png';
+  return (stem || 'image') + '-blurred' + (result?.extension || '.png');
 }
 
 $('download').onclick = () => {
   const { file, result } = items[selected];
-  if (result) download(result.url, outputName(file));
+  if (result) download(result.url, outputName(file, result));
 };
 
 $('zip').onclick = downloadZip;
 async function downloadZip() {
   const version = batchVersion;
   const entries = items.flatMap(({ file, result }, index) => result
-    ? [{ name: (index + 1) + '-' + outputName(file), blob: result.blob }]
+    ? [{ name: (index + 1) + '-' + outputName(file, result), blob: result.blob }]
     : []);
   const button = $('zip');
   button.disabled = true;

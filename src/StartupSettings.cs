@@ -71,6 +71,14 @@ static class StartupSettings
             $"Default language ({string.Join(", ", SupportedLanguages.Codes)}, automatic)",
             settings.DefaultLanguage, Settings.IsSupportedLanguage);
         settings.MaxResolution = AskInt("Maximum output resolution (0 = original)", settings.MaxResolution, 0, 8192);
+        settings.EnableOutputFormatSelection = AskBool("Allow selecting output format", settings.EnableOutputFormatSelection);
+        if (settings.EnableOutputFormatSelection)
+        {
+            settings.OutputFormat = Ask(
+                "Default output format (png, jpeg, webp)",
+                settings.OutputFormat,
+                Settings.IsSupportedOutputFormat);
+        }
         settings.MaxUploadMiB = AskInt("Maximum upload MiB", settings.MaxUploadMiB, 1, 100);
         settings.MaxParallelJobs = AskInt("Maximum parallel jobs (0 = automatic)", settings.MaxParallelJobs, 0, 256);
         settings.FaceConfidence = AskConfidence("Face confidence", settings.FaceConfidence);
@@ -171,6 +179,8 @@ class Settings
     public string? CertificateKeyPath { get; set; }
     public string? CertificatePassword { get; set; }
     public int MaxResolution { get; set; } = 1440;
+    public bool EnableOutputFormatSelection { get; set; }
+    public string OutputFormat { get; set; } = "png";
     public int MaxUploadMiB { get; set; } = 15;
     public float FaceConfidence { get; set; } = .7f;
     public float PlateConfidence { get; set; } = .5f;
@@ -200,6 +210,8 @@ class Settings
         CertificateKeyPath = other.CertificateKeyPath;
         CertificatePassword = other.CertificatePassword;
         MaxResolution = other.MaxResolution;
+        EnableOutputFormatSelection = other.EnableOutputFormatSelection;
+        OutputFormat = other.OutputFormat;
         MaxUploadMiB = other.MaxUploadMiB;
         FaceConfidence = other.FaceConfidence;
         PlateConfidence = other.PlateConfidence;
@@ -212,10 +224,14 @@ class Settings
     public static bool IsSupportedLanguage(string? language) =>
         language?.Trim().ToLowerInvariant() is "auto" or "automatic" || SupportedLanguages.IsSupported(language);
 
+    public static bool IsSupportedOutputFormat(string? format) =>
+        format?.Trim().ToLowerInvariant() is "png" or "jpeg" or "webp";
+
     public void Validate()
     {
         DefaultLanguage = IsSupportedLanguage(DefaultLanguage) ? DefaultLanguage.Trim().ToLowerInvariant() : SupportedLanguages.Default;
         if (DefaultLanguage == "auto") DefaultLanguage = "automatic";
+        OutputFormat = IsSupportedOutputFormat(OutputFormat) ? OutputFormat.Trim().ToLowerInvariant() : "png";
 
         if (!System.Net.IPAddress.TryParse(Address, out _)
             || Port is < 1 or > 65535

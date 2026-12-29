@@ -201,9 +201,9 @@ sealed class JobManager : IDisposable
         }
     }
 
-    public JobResultState GetResult(string id, int index, out byte[]? png, out ProcessResult? result)
+    public JobResultState GetResult(string id, int index, out byte[]? output, out ProcessResult? result)
     {
-        png = null;
+        output = null;
         result = null;
         if (!jobs.TryGetValue(id, out var job)) return JobResultState.JobNotFound;
 
@@ -212,7 +212,7 @@ sealed class JobManager : IDisposable
             if (index < 0 || index >= job.Items.Count) return JobResultState.ItemNotFound;
             var item = job.Items[index];
             if (item.Status != "completed" || item.Result is null) return JobResultState.NotReady;
-            png = item.Result.Png;
+            output = item.Result.Output;
             result = item.Result;
             return JobResultState.Found;
         }
@@ -254,10 +254,11 @@ static class JobEndpoints
             [FromQuery] bool faces = true,
             [FromQuery] bool plates = false,
             [FromQuery] int? max_resolution = null,
-            [FromQuery] float? plate_confidence = null) =>
+            [FromQuery] float? plate_confidence = null,
+            [FromQuery] string? output_format = null) =>
         {
             if (!AppEndpoints.TryBuildOptions(
-                    settings, mode, face_confidence, faces, plates, max_resolution, plate_confidence, out var options))
+                    settings, mode, face_confidence, faces, plates, max_resolution, plate_confidence, output_format, out var options))
             {
                 return AppEndpoints.ErrorResult("Invalid detection options", 422);
             }
@@ -316,9 +317,9 @@ static class JobEndpoints
 
         app.MapGet("/jobs/{id}/items/{index:int}/result", (string id, int index, HttpContext context) =>
         {
-            return jobs.GetResult(id, index, out var png, out var result) switch
+            return jobs.GetResult(id, index, out var output, out var result) switch
             {
-                JobResultState.Found => WriteResult(context, png!, result!),
+                JobResultState.Found => WriteResult(context, output!, result!),
                 JobResultState.JobNotFound => AppEndpoints.ErrorResult("Job not found", 404),
                 JobResultState.ItemNotFound => AppEndpoints.ErrorResult("Job item not found", 404),
                 _ => AppEndpoints.ErrorResult("Job item is not ready", 409)
@@ -326,7 +327,7 @@ static class JobEndpoints
         });
     }
 
-    private static IResult WriteResult(HttpContext context, byte[] png, ProcessResult result)
+    private static IResult WriteResult(HttpContext context, byte[] output, ProcessResult result)
     {
         context.Response.Headers["X-Faces-Detected"] = result.Faces.ToString();
         context.Response.Headers["X-Plates-Detected"] = result.Plates.ToString();
@@ -334,6 +335,6 @@ static class JobEndpoints
         context.Response.Headers["X-Output-Height"] = result.Height.ToString();
         context.Response.Headers["X-Masks"] = AppEndpoints.MasksHeader(result);
         context.Response.Headers["Cache-Control"] = "no-store";
-        return Results.File(png, "image/png");
+        return Results.File(output, ImageProcessing.OutputContentType(result.OutputFormat));
     }
 }

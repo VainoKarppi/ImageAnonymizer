@@ -16,7 +16,7 @@
     "choose": "Bilder auswählen",
     "upload": "Fotos hinzufügen",
     "drop": "Bilder hier ablegen",
-    "formats": "JPEG, PNG oder WebP · Max. {0} pro Bild",
+    "formats": "JPEG, PNG, WebP, BMP, AVIF, TIFF oder PDF · Max. {0} pro Bild",
     "paste": "Oder aus der Zwischenablage einfügen",
     "original": "Original",
     "processed": "Bearbeitet",
@@ -60,7 +60,7 @@
     "badImage": "Bild nicht unterstützt oder über 24 Megapixel.",
     "tooLarge": "Datei zu groß.",
     "options": "Ungültige Einstellungen.",
-    "png": "Ungültige PNG-Antwort.",
+    "png": "Ungültige Bildantwort.",
     "preparing": "ZIP wird erstellt…",
     "zipError": "ZIP fehlgeschlagen. Wähle weniger Bilder aus.",
     "saveDefaults": "Als Standard speichern",
@@ -78,6 +78,12 @@
     "done": "Fertig",
     "editCanvas": "Maskierungsbereich",
     "deleteMask": "Maske löschen",
-    "redo": "Wiederholen"
+    "redo": "Wiederholen",
+    "outputFormat": "Ausgabeformat",
+    "pngFormat": "PNG (verlustfrei)",
+    "jpegFormat": "JPEG",
+    "webpFormat": "WebP",
+    "outputFormatHint": "JPEG und WebP benötigen mehr CPU zum Kodieren.",
+    "downloadFormat": "{0} herunterladen"
   }
 }

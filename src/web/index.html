@@ -51,7 +51,7 @@
           <label for="file" class="replace" data-text="replace">Replace</label>
         </div>
         <div id="drop">
-          <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Choose images" data-label="choose">
+          <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/bmp,image/avif,image/tiff,application/pdf" aria-label="Choose images" data-label="choose">
           <label for="file" id="empty">
             <svg width="162" height="112" viewBox="0 0 162 112" aria-hidden="true">
               <rect x="26" y="13" width="116" height="84" rx="11" fill="#396277" transform="rotate(10 84 55)"/>
@@ -134,7 +134,7 @@
           <div id="status" role="status">Check the result for missed faces and plates before sharing.</div>
           <div class="downloads">
             <button id="edit" class="secondary" hidden data-text="edit">Edit mask</button>
-            <button id="download" class="secondary" disabled data-text="download">Download PNG</button>
+            <button id="download" class="secondary" disabled>Download PNG</button>
             <button id="zip" class="primary" hidden>Download all (.zip)</button>
           </div>
         </div>
@@ -156,6 +156,16 @@
             <option value="solid" data-text="solid">Solid black mask</option>
           </select>
           <span class="hint" data-text="sensitive">Solid masks are preferable for sensitive photos.</span>
+        </div>
+
+        <div class="group" id="outputFormatGroup" hidden>
+          <label for="outputFormat" data-text="outputFormat">Output format</label>
+          <select id="outputFormat">
+            <option value="png" data-text="pngFormat">PNG (lossless)</option>
+            <option value="jpeg" data-text="jpegFormat">JPEG</option>
+            <option value="webp" data-text="webpFormat">WebP</option>
+          </select>
+          <span class="hint" data-text="outputFormatHint">JPEG and WebP use more CPU to encode.</span>
         </div>
 
         <div class="group">
@@ -268,10 +278,11 @@
                   <tr><th>Option</th><th>Default</th><th>Details</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td><code>file</code></td><td>Required</td><td>JPEG, PNG or WebP image.</td></tr>
+                  <tr><td><code>file</code></td><td>Required</td><td>JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF image.</td></tr>
                   <tr><td><code>faces</code></td><td>true</td><td>Detect faces.</td></tr>
                   <tr><td><code>plates</code></td><td>false</td><td>Detect registration plates.</td></tr>
                   <tr><td><code>mode</code></td><td>blur</td><td><code>blur</code>, <code>pixelate</code> or <code>solid</code>.</td></tr>
+                  <tr><td><code>output_format</code></td><td>server setting</td><td><code>png</code>, <code>jpeg</code> or <code>webp</code>; honored when <code>EnableOutputFormatSelection</code> is true.</td></tr>
                   <tr><td><code>face_confidence</code></td><td>0.7</td><td>Face threshold, 0.1-1.</td></tr>
                   <tr><td><code>plate_confidence</code></td><td>0.5</td><td>Plate threshold, 0.1-1.</td></tr>
                   <tr><td><code>max_resolution</code></td><td>1440</td><td>Maximum output size, 1-8192; 0 keeps original dimensions.</td></tr>
@@ -316,7 +327,8 @@ curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;/items/
           <section id="responses">
             <h2>Response</h2>
             <p>
-              Success returns a PNG with detection counts and output dimensions in headers:
+              Success returns an image (PNG by default, or the requested JPEG/WebP) with detection counts and
+              output dimensions in headers:
               <code>X-Faces-Detected</code>, <code>X-Plates-Detected</code>,
               <code>X-Output-Width</code> and <code>X-Output-Height</code>.
               <code>X-Masks</code> lists the masked rectangles as semicolon-separated
@@ -336,8 +348,10 @@ curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;/items/
           <section id="limits">
             <h2>Limits and privacy</h2>
             <p>
-              Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A <code>/jobs</code>
-              request may contain several files up to eight times the upload limit (capped at 256 MiB).
+              Images must be JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF, under 15 MiB each and 24 megapixels.
+              PDF input uses the largest embedded image. AVIF is decoded in the web UI (transcoded to PNG
+              before upload); direct API/CLI AVIF input requires the runtime image codec to support AVIF.
+              A <code>/jobs</code> request may contain several files up to eight times the upload limit (capped at 256 MiB).
               Processing stays on the server, and output PNGs contain no original metadata. There is no built-in
               authentication, so use a trusted network; optional HTTPS encrypts traffic but does
               not add login. Detectors can miss targets—check each result before sharing, and

@@ -18,11 +18,11 @@ Prefer a browser? Run `ImageAnonymizer --server` and open <http://localhost:5088
 
 ## Mask your photos
 
-1. **Add images** — drop files onto the window, click to choose them, or paste from the clipboard.
+1. **Add images** — drop files onto the window, click to choose them, or paste from the clipboard. JPEG, PNG, WebP, BMP, AVIF, TIFF and PDF are supported (PDF uses the largest embedded image; AVIF is decoded in the app’s browser view).
 2. **Pick what to hide** — faces and/or license plates, and choose **blur**, **pixelate** or **solid**.
 3. **Compare** — drag the vertical divider to compare the original with the result.
 4. **Touch up** — click **Edit mask**, pick a rectangle or circle and a masking method, then drag over anything detection missed. Automatic face and plate masks can be moved, resized or removed too. Drag an existing mask to move it, drag its corners to resize it, or hover over it and click the trash button (or press Delete) to remove it. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step through your edits.
-5. **Download** — save the masked PNG, or all results as a ZIP.
+5. **Download** — save the masked image (PNG by default), or all results as a ZIP.
 
 **Always check the result before sharing.** Detection is not perfect, and a solid mask is the safest choice for sensitive images.
 
@@ -48,6 +48,8 @@ Full API reference is built in: start the app with `--server` and open <http://l
 ## Settings
 
 Default settings live in `settings.json` next to the app. In the desktop window you can change them and click **Save as default**; restart the server after editing the file.
+
+Set `EnableOutputFormatSelection` to `true` to show an **Output format** selector in **Mask settings** (PNG, JPEG or WebP) and allow the `output_format` API option. When it is off, output stays in the configured `OutputFormat` (PNG by default) and per-request overrides are ignored.
 
 **Keep it safe:** the app is open to anyone who can reach it and has no login. Leave it on localhost for personal use. See [SECURITY.md](SECURITY.md) before exposing it to a network.
 

@@ -12,6 +12,51 @@ static class ImageOps
         return result;
     }
 
+    public static SKBitmap Decode(Stream stream, string name)
+    {
+        if (!stream.CanSeek)
+        {
+            using var buffered = new MemoryStream();
+            stream.CopyTo(buffered);
+            buffered.Position = 0;
+            return Decode(buffered, name);
+        }
+
+        Span<byte> header = stackalloc byte[16];
+        int read = stream.Read(header);
+        stream.Position = 0;
+        var head = header[..read];
+
+        if (ImageFormats.LooksLikePdf(head))
+        {
+            AppLog.Debug($"Decoding PDF {name}");
+            return ImageFormatsDecodePdf(stream);
+        }
+        if (ImageFormats.LooksLikeTiff(head))
+        {
+            AppLog.Debug($"Decoding TIFF {name}");
+            return ImageFormatsDecodeTiff(stream);
+        }
+
+        using var codec = SKCodec.Create(stream);
+        if (codec is null
+            || (long)codec.Info.Width * codec.Info.Height > ImageFormats.MaxPixels
+            || codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg
+                or SKEncodedImageFormat.Png
+                or SKEncodedImageFormat.Webp
+                or SKEncodedImageFormat.Bmp
+                or SKEncodedImageFormat.Avif))
+        {
+            throw new InvalidDataException("Unsupported image or exceeds 24 megapixels");
+        }
+
+        AppLog.Debug($"Decoded {name}: {codec.Info.Width}x{codec.Info.Height} ({codec.EncodedFormat})");
+        return Decode(codec);
+    }
+
+    private static SKBitmap ImageFormatsDecodePdf(Stream stream) => PdfImageDecoder.Decode(ImageFormats.ReadAll(stream));
+    private static SKBitmap ImageFormatsDecodeTiff(Stream stream) => TiffDecoder.Decode(ImageFormats.ReadAll(stream));
+
     public static SKBitmap Decode(SKCodec codec)
     {
         var info = codec.Info;
@@ -22,16 +67,20 @@ static class ImageOps
             throw new InvalidDataException("Invalid image pixels");
         }
 
-        var origin = codec.EncodedOrigin;
+        return ApplyOrientation(raw, codec.EncodedOrigin, opaque: true, disposeRaw: false);
+    }
+
+    public static SKBitmap ApplyOrientation(SKBitmap raw, SKEncodedOrigin origin, bool opaque, bool disposeRaw = false)
+    {
         bool swapDimensions = (int)origin >= 5;
         var result = new SKBitmap(
             swapDimensions ? raw.Height : raw.Width,
             swapDimensions ? raw.Width : raw.Height,
             SKColorType.Rgba8888,
-            SKAlphaType.Opaque);
+            opaque ? SKAlphaType.Opaque : SKAlphaType.Premul);
 
         using var canvas = new SKCanvas(result);
-        canvas.Clear(SKColors.White);
+        if (opaque) canvas.Clear(SKColors.White);
 
         switch (origin)
         {

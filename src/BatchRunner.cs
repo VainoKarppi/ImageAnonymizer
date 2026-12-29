@@ -2,7 +2,7 @@ static class BatchRunner
 {
     static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp"
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".avif", ".tif", ".tiff", ".pdf"
     };
 
     public static int Run(string root, CliOptions cli)
@@ -37,7 +37,8 @@ static class BatchRunner
             settings.FaceConfidence,
             settings.PlateConfidence,
             settings.MaxResolution,
-            cli.Mode ?? "blur");
+            cli.Mode ?? "blur",
+            settings.OutputFormat);
 
         return File.Exists(input)
             ? ProcessSingle(input, output, outputIsDirectory, detectors, options)
@@ -47,7 +48,7 @@ static class BatchRunner
     static int ProcessSingle(string input, string output, bool outputIsDirectory, Detectors detectors, ProcessOptions options)
     {
         var target = outputIsDirectory || Directory.Exists(output)
-            ? Path.Combine(output, OutputName(input))
+            ? Path.Combine(output, OutputName(input, options.OutputFormat))
             : output;
 
         if (string.Equals(Path.GetFullPath(target), input, StringComparison.OrdinalIgnoreCase))
@@ -61,7 +62,7 @@ static class BatchRunner
             Directory.CreateDirectory(Path.GetDirectoryName(target) ?? ".");
             using var stream = File.OpenRead(input);
             var result = ImageProcessing.Process(stream, detectors, options, Path.GetFileName(input));
-            File.WriteAllBytes(target, result.Png);
+            File.WriteAllBytes(target, result.Output);
             Console.WriteLine($"Wrote {target} ({result.Faces} faces, {result.Plates} plates, {result.Width}x{result.Height})");
             return 0;
         }
@@ -90,7 +91,7 @@ static class BatchRunner
             return 1;
         }
 
-        var targets = files.Select(file => (Source: file, Target: Path.Combine(output, OutputName(file)))).ToList();
+        var targets = files.Select(file => (Source: file, Target: Path.Combine(output, OutputName(file, options.OutputFormat)))).ToList();
         var duplicates = targets
             .GroupBy(pair => pair.Target, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
@@ -98,7 +99,7 @@ static class BatchRunner
             .ToList();
         if (duplicates.Count > 0)
         {
-            Console.Error.WriteLine("Multiple input files map to the same output PNG: " + string.Join(", ", duplicates));
+            Console.Error.WriteLine("Multiple input files map to the same output file: " + string.Join(", ", duplicates));
             return 1;
         }
 
@@ -122,7 +123,7 @@ static class BatchRunner
                 {
                     using var stream = File.OpenRead(source);
                     var result = ImageProcessing.Process(stream, detectors, options, Path.GetFileName(source));
-                    File.WriteAllBytes(target, result.Png);
+                    File.WriteAllBytes(target, result.Output);
                     AppLog.Debug($"Wrote {target}: faces={result.Faces}, plates={result.Plates}, {result.Width}x{result.Height}");
                     Interlocked.Increment(ref succeeded);
                     var current = Interlocked.Increment(ref processed);
@@ -149,5 +150,6 @@ static class BatchRunner
         return failed == 0 ? 0 : 1;
     }
 
-    static string OutputName(string input) => Path.GetFileNameWithoutExtension(input) + "-blurred.png";
+    static string OutputName(string input, string format) =>
+        Path.GetFileNameWithoutExtension(input) + "-blurred" + ImageProcessing.OutputExtension(format);
 }

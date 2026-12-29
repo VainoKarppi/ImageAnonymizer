@@ -16,7 +16,7 @@
     "choose": "Choisir des images",
     "upload": "Ajouter des photos",
     "drop": "Déposez vos images ici",
-    "formats": "JPEG, PNG ou WebP · {0} max. par image",
+    "formats": "JPEG, PNG, WebP, BMP, AVIF, TIFF ou PDF · {0} max. par image",
     "paste": "Ou collez depuis le presse-papiers",
     "original": "Original",
     "processed": "Résultat",
@@ -60,7 +60,7 @@
     "badImage": "Image non prise en charge ou supérieure à 24 mégapixels.",
     "tooLarge": "Fichier trop volumineux.",
     "options": "Paramètres incorrects.",
-    "png": "Réponse PNG incorrecte.",
+    "png": "Réponse d’image incorrecte.",
     "preparing": "Création du ZIP…",
     "zipError": "Échec du ZIP. Essayez avec moins d’images.",
     "saveDefaults": "Enregistrer par défaut",
@@ -78,6 +78,12 @@
     "done": "Terminé",
     "editCanvas": "Zone de masquage",
     "deleteMask": "Supprimer le masque",
-    "redo": "Rétablir"
+    "redo": "Rétablir",
+    "outputFormat": "Format de sortie",
+    "pngFormat": "PNG (sans perte)",
+    "jpegFormat": "JPEG",
+    "webpFormat": "WebP",
+    "outputFormatHint": "JPEG et WebP utilisent plus de CPU pour l’encodage.",
+    "downloadFormat": "Télécharger {0}"
   }
 }

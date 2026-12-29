@@ -109,11 +109,15 @@ curl -F "file=@photo.jpg" \
 
 `POST /blur` takes a JPEG, PNG or WebP image under the `file` field. Limits are 15 MiB and 24 megapixels. The result is a PNG with detection counts in the response headers.
 
-Useful options: `mode` (`blur`, `pixelate`, `solid`), `face_confidence` (0.1–1), `plate_confidence` (0.1–1, default 0.5; sent to the plate model divided by 10) and `max_resolution` (0–8192; 0 keeps the original size). API calls detect faces by default; the web UI enables faces and plates.
+Useful options: `mode` (`blur`, `pixelate`, `solid`), `output_format` (`png`, `jpeg`, `webp`), `face_confidence` (0.1–1), `plate_confidence` (0.1–1, default 0.5; sent to the plate model divided by 10) and `max_resolution` (0–8192; 0 keeps the original size). API calls detect faces by default; the web UI enables faces and plates.
+
+Input formats: JPEG, PNG, WebP and BMP decode through SkiaSharp; TIFF and PDF are decoded by `src/ImageFormats.cs` without extra libraries. The TIFF decoder supports uncompressed, PackBits, LZW, Deflate and single-strip JPEG data, 1/8/16-bit samples, grayscale, RGB, RGBA, palette and CMYK, predictors 1–2 and orientations. PDF input extracts the largest embedded raster image (DCTDecode, FlateDecode or ASCIIHexDecode, with PNG/TIFF predictors); vector or text-only PDFs are rejected. AVIF is transcoded to PNG in the browser UI; server-side AVIF depends on the SkiaSharp build exposing an AVIF codec.
+
+Output formats: `output_format=png|jpeg|webp` (JPEG/WebP quality 90). Per-request selection requires `EnableOutputFormatSelection=true` (default `false`); otherwise requests use `OutputFormat` (default `png`) and ignore the query parameter. `GET /config` exposes both settings, and **Save as default** stores `output_format`. The response `Content-Type` matches the selected format, and CLI batch conversion uses `OutputFormat` (and the matching extension) unless `--output-format` overrides it.
 
 Other routes: `/health` checks the server, `/config` returns UI defaults, `/licenses` returns bundled licenses and notices as JSON, and `POST /settings/defaults` / `POST /settings/defaults/reset` are available only in the desktop window.
 
-Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`), output dimensions (`X-Output-Width`, `X-Output-Height`) and masked rectangles (`X-Masks`, semicolon-separated `x,y,w,h` values in output pixels). Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
+Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`), output dimensions (`X-Output-Width`, `X-Output-Height`) and masked rectangles (`X-Masks`, semicolon-separated `x,y,w,h` values in output pixels). The body is PNG, JPEG or WebP matching `output_format`. Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
 
 ### Async jobs
 
@@ -132,7 +136,7 @@ curl "http://localhost:5088/jobs/<id>/items/0/result" -o result.png
 
 ### Limits and privacy
 
-Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A `/jobs` request may carry up to eight times the per-file upload limit, capped at 256 MiB. The app doesn’t intentionally retain images, but ASP.NET Core may create temporary multipart files.
+Images must be JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF, under 15 MiB each and 24 megapixels. A `/jobs` request may carry up to eight times the per-file upload limit, capped at 256 MiB. The app doesn’t intentionally retain images, but ASP.NET Core may create temporary multipart files.
 
 ## UI notes
 

@@ -16,7 +16,7 @@
     "choose": "Välj bilder",
     "upload": "Lägg till bilder",
     "drop": "Släpp bilder här",
-    "formats": "JPEG, PNG eller WebP · Högst {0} per bild",
+    "formats": "JPEG, PNG, WebP, BMP, AVIF, TIFF eller PDF · Högst {0} per bild",
     "paste": "Eller klistra in från urklipp",
     "original": "Original",
     "processed": "Bearbetad",
@@ -60,7 +60,7 @@
     "badImage": "Bilden stöds inte eller överstiger 24 megapixlar.",
     "tooLarge": "Filen är för stor.",
     "options": "Ogiltiga inställningar.",
-    "png": "Ogiltigt PNG-svar.",
+    "png": "Ogiltigt bildsvar.",
     "preparing": "Skapar ZIP…",
     "zipError": "Kunde inte skapa ZIP. Försök med färre bilder.",
     "saveDefaults": "Spara som standard",
@@ -78,6 +78,12 @@
     "done": "Klar",
     "editCanvas": "Maskeringsområde",
     "deleteMask": "Ta bort mask",
-    "redo": "Gör om"
+    "redo": "Gör om",
+    "outputFormat": "Utdataformat",
+    "pngFormat": "PNG (förlustfri)",
+    "jpegFormat": "JPEG",
+    "webpFormat": "WebP",
+    "outputFormatHint": "JPEG och WebP använder mer CPU för att koda.",
+    "downloadFormat": "Hämta {0}"
   }
 }

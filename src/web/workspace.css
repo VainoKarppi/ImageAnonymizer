@@ -119,6 +119,16 @@ label:focus-within {
 #original { display: block; width: 100cqw; height: auto; max-width: calc(100cqh * var(--ratio, 1)) }
 #processed { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 0 0 var(--split)) }
 #original:has(+ #processed:not([hidden])) { clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+#comparison.single #original { display: none }
+#comparison.single #processed {
+  position: relative;
+  inset: auto;
+  width: 100cqw;
+  height: auto;
+  max-width: calc(100cqh * var(--ratio, 1));
+  clip-path: none;
+}
+#comparison.single #overlay { display: none }
 #overlay span, #expand {
   position: absolute; background: #071924cc; color: white; border-radius: 6px;
   padding: 4px 9px; font-size: 12px; font-weight: 600; pointer-events: none;

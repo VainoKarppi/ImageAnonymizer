@@ -1,6 +1,6 @@
 """Real model inference smoke tests; synthetic image, not an accuracy benchmark."""
 import json, ssl, struct, sys, time, urllib.error, urllib.request
-from harness import png, post_image, post_multipart, server
+from harness import bmp, pdf, png, post_image, post_multipart, server, tiff
 
 with server(sys.argv[1]) as s:
     base = s.base
@@ -35,6 +35,17 @@ with server(sys.argv[1]) as s:
             assert int(response.headers['X-Plates-Detected']) >= 0
             assert response.headers['X-Output-Width'] == '1280'
             assert response.headers['X-Output-Height'] == '720'
+    for name, data in (('test.bmp', bmp(64, 48)), ('test.tiff', tiff(64, 48)), ('test.pdf', pdf(64, 48))):
+        with post_image(base, data, name, 'faces=true&plates=false&max_resolution=0&mode=solid',
+                        content_type='application/octet-stream') as response:
+            output = response.read()
+            assert output[:8] == b'\x89PNG\r\n\x1a\n', name
+            assert struct.unpack('!II', output[16:24]) == (64, 48), name
+            assert response.headers['X-Output-Width'] == '64'
+    with post_image(base, image, 'test.png', 'faces=true&plates=false&output_format=webp') as response:
+        assert response.headers.get_content_type() == 'image/png'
+        assert response.read()[:8] == b'\x89PNG\r\n\x1a\n'
+
     try:
         post_image(base, image, 'test.png', 'faces=false&plates=false')
         raise AssertionError('Expected rejection')
