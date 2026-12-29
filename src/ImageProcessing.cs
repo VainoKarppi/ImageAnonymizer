@@ -8,7 +8,9 @@ sealed record ProcessOptions(
     int MaxResolution,
     string Mode);
 
-sealed record ProcessResult(int Faces, int Plates, int Width, int Height, byte[] Png);
+sealed record MaskRect(int X, int Y, int W, int H);
+
+sealed record ProcessResult(int Faces, int Plates, int Width, int Height, byte[] Png, MaskRect[] Masks);
 
 static class ImageProcessing
 {
@@ -34,14 +36,17 @@ static class ImageProcessing
         List<Box> plateBoxes = options.Plates ? detectors.Plates(image, options.PlateConfidence / 10f) : [];
         AppLog.Debug($"Detections for {name}: faces={faceBoxes.Count}, plates={plateBoxes.Count}");
 
+        var masks = new List<MaskRect>();
         foreach (var box in faceBoxes)
         {
             Detectors.Mask(image, box, .25f, options.Mode);
+            masks.Add(PaddedRect(box, .25f, image.Width, image.Height));
         }
 
         foreach (var box in plateBoxes)
         {
             Detectors.Mask(image, box, .15f, options.Mode);
+            masks.Add(PaddedRect(box, .15f, image.Width, image.Height));
         }
 
         double scale = options.MaxResolution == 0
@@ -58,7 +63,30 @@ static class ImageProcessing
         using var output = clean.Encode(SKEncodedImageFormat.Png, 100)
             ?? throw new InvalidDataException("PNG encoding failed");
 
+        var outputMasks = masks
+            .Select(mask => ScaleRect(mask, scale, outputWidth, outputHeight))
+            .Where(mask => mask.W > 0 && mask.H > 0)
+            .ToArray();
         AppLog.Debug($"Output for {name}: {clean.Width}x{clean.Height}, {output.Size} bytes");
-        return new ProcessResult(faceBoxes.Count, plateBoxes.Count, clean.Width, clean.Height, output.ToArray());
+        return new ProcessResult(
+            faceBoxes.Count, plateBoxes.Count, clean.Width, clean.Height, output.ToArray(), outputMasks);
+    }
+
+    private static MaskRect PaddedRect(Box box, float padding, int width, int height)
+    {
+        int x = Math.Max(0, (int)Math.Floor(box.X - box.W * padding));
+        int y = Math.Max(0, (int)Math.Floor(box.Y - box.H * padding));
+        int right = Math.Min(width, (int)Math.Ceiling(box.X + box.W * (1 + padding)));
+        int bottom = Math.Min(height, (int)Math.Ceiling(box.Y + box.H * (1 + padding)));
+        return new MaskRect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
+    }
+
+    private static MaskRect ScaleRect(MaskRect rect, double scale, int width, int height)
+    {
+        int left = Math.Clamp((int)Math.Floor(rect.X * scale), 0, width);
+        int top = Math.Clamp((int)Math.Floor(rect.Y * scale), 0, height);
+        int right = Math.Clamp((int)Math.Ceiling((rect.X + rect.W) * scale), 0, width);
+        int bottom = Math.Clamp((int)Math.Ceiling((rect.Y + rect.H) * scale), 0, height);
+        return new MaskRect(left, top, right - left, bottom - top);
     }
 }

@@ -21,7 +21,8 @@ Prefer a browser? Run `ImageAnonymizer --server` and open <http://localhost:5088
 1. **Add images** — drop files onto the window, click to choose them, or paste from the clipboard.
 2. **Pick what to hide** — faces and/or license plates, and choose **blur**, **pixelate** or **solid**.
 3. **Compare** — drag the vertical divider to compare the original with the result.
-4. **Download** — save the masked PNG, or all results as a ZIP.
+4. **Touch up** — click **Edit mask**, pick a rectangle or circle and a masking method, then drag over anything detection missed. Automatic face and plate masks can be moved, resized or removed too. Drag an existing mask to move it, drag its corners to resize it, or hover over it and click the trash button (or press Delete) to remove it. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step through your edits.
+5. **Download** — save the masked PNG, or all results as a ZIP.
 
 **Always check the result before sharing.** Detection is not perfect, and a solid mask is the safest choice for sensitive images.
 

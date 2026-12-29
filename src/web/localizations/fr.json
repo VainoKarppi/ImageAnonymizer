@@ -68,6 +68,16 @@
     "defaultsSaved": "Enregistré comme valeurs par défaut locales.",
     "defaultsError": "Impossible d’enregistrer les valeurs par défaut.",
     "defaultsReset": "Paramètres par défaut rétablis.",
-    "defaultsResetError": "Impossible de rétablir les valeurs par défaut."
+    "defaultsResetError": "Impossible de rétablir les valeurs par défaut.",
+    "edit": "Modifier le masque",
+    "editHint": "Faites glisser sur l’image pour masquer une zone. Déplacez un masque ou redimensionnez-le par ses coins.",
+    "shape": "Forme",
+    "rectangle": "Rectangle",
+    "circle": "Cercle",
+    "undo": "Annuler",
+    "done": "Terminé",
+    "editCanvas": "Zone de masquage",
+    "deleteMask": "Supprimer le masque",
+    "redo": "Rétablir"
   }
 }

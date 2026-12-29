@@ -68,6 +68,16 @@
     "defaultsSaved": "Saved as local defaults.",
     "defaultsError": "Could not save defaults.",
     "defaultsReset": "Restored default settings.",
-    "defaultsResetError": "Could not restore defaults."
+    "defaultsResetError": "Could not restore defaults.",
+    "edit": "Edit mask",
+    "editHint": "Drag over the image to hide an area. Drag a mask to move it or its corners to resize it.",
+    "shape": "Shape",
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "undo": "Undo",
+    "done": "Done",
+    "editCanvas": "Mask drawing area",
+    "deleteMask": "Delete mask",
+    "redo": "Redo"
   }
 }

@@ -332,6 +332,7 @@ static class JobEndpoints
         context.Response.Headers["X-Plates-Detected"] = result.Plates.ToString();
         context.Response.Headers["X-Output-Width"] = result.Width.ToString();
         context.Response.Headers["X-Output-Height"] = result.Height.ToString();
+        context.Response.Headers["X-Masks"] = AppEndpoints.MasksHeader(result);
         context.Response.Headers["Cache-Control"] = "no-store";
         return Results.File(png, "image/png");
     }

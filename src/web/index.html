@@ -83,9 +83,33 @@
                   </svg>
                 </div>
               </div>
+              <canvas id="editCanvas" hidden aria-label="Mask drawing area" data-label="editCanvas"></canvas>
+              <button type="button" id="editDelete" class="edit-delete" hidden aria-label="Delete mask" data-label="deleteMask">
+                <svg viewBox="0 0 18 18" aria-hidden="true">
+                  <path d="M3 5.5h12M7 5.5V3.5h4v2M4.5 5.5l.8 9h7.4l.8-9M7.5 8v4M10.5 8v4"
+                        fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
             </div>
           </div>
           <button id="expand" hidden aria-label="Enlarge preview" data-label="enlarge">&#x26F6;</button>
+        </div>
+        <div class="edit-bar" id="editBar" hidden>
+          <span class="hint" data-text="editHint">Drag over the image to hide an area.</span>
+          <div class="edit-options">
+            <select id="editShape" aria-label="Shape" data-label="shape">
+              <option value="rect" data-text="rectangle">Rectangle</option>
+              <option value="circle" data-text="circle">Circle</option>
+            </select>
+            <select id="editMethod" aria-label="Masking method" data-label="method">
+              <option value="blur" data-text="blur">Gaussian blur</option>
+              <option value="pixelate" data-text="pixelate">Pixelation</option>
+              <option value="solid" data-text="solid">Solid black mask</option>
+            </select>
+            <button type="button" class="secondary" id="editUndo" data-text="undo">Undo</button>
+            <button type="button" class="secondary" id="editRedo" data-text="redo">Redo</button>
+            <button type="button" class="primary" id="editDone" data-text="done">Done</button>
+          </div>
         </div>
         <div class="metadata">
           <span id="fileInfo">No image selected</span>
@@ -109,6 +133,7 @@
         <div class="footer">
           <div id="status" role="status">Check the result for missed faces and plates before sharing.</div>
           <div class="downloads">
+            <button id="edit" class="secondary" hidden data-text="edit">Edit mask</button>
             <button id="download" class="secondary" disabled data-text="download">Download PNG</button>
             <button id="zip" class="primary" hidden>Download all (.zip)</button>
           </div>
@@ -294,6 +319,8 @@ curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;/items/
               Success returns a PNG with detection counts and output dimensions in headers:
               <code>X-Faces-Detected</code>, <code>X-Plates-Detected</code>,
               <code>X-Output-Width</code> and <code>X-Output-Height</code>.
+              <code>X-Masks</code> lists the masked rectangles as semicolon-separated
+              <code>x,y,w,h</code> values in output pixels.
             </p>
             <p>
               Async job results use the same PNG headers at

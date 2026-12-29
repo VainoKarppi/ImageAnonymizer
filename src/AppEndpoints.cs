@@ -196,6 +196,9 @@ static class AppEndpoints
         return documents;
     }
 
+    internal static string MasksHeader(ProcessResult result) =>
+        string.Join(';', result.Masks.Take(500).Select(mask => $"{mask.X},{mask.Y},{mask.W},{mask.H}"));
+
     internal static IResult ErrorResult(string detail, int statusCode) =>
         Results.Text(
             JsonSerializer.Serialize(new ErrorResponse(detail), AppJsonContext.Default.ErrorResponse),
@@ -263,6 +266,7 @@ static class AppEndpoints
                 context.Response.Headers["X-Plates-Detected"] = result.Plates.ToString();
                 context.Response.Headers["X-Output-Width"] = result.Width.ToString();
                 context.Response.Headers["X-Output-Height"] = result.Height.ToString();
+                context.Response.Headers["X-Masks"] = MasksHeader(result);
                 context.Response.Headers["Cache-Control"] = "no-store";
 
                 return Results.File(result.Png, "image/png");

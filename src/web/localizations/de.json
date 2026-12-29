@@ -68,6 +68,16 @@
     "defaultsSaved": "Als lokale Standardwerte gespeichert.",
     "defaultsError": "Standardwerte konnten nicht gespeichert werden.",
     "defaultsReset": "Standardeinstellungen wiederhergestellt.",
-    "defaultsResetError": "Standardwerte konnten nicht wiederhergestellt werden."
+    "defaultsResetError": "Standardwerte konnten nicht wiederhergestellt werden.",
+    "edit": "Maske bearbeiten",
+    "editHint": "Ziehe über das Bild, um einen Bereich zu verdecken. Verschiebe eine Maske oder ändere ihre Größe an den Ecken.",
+    "shape": "Form",
+    "rectangle": "Rechteck",
+    "circle": "Kreis",
+    "undo": "Rückgängig",
+    "done": "Fertig",
+    "editCanvas": "Maskierungsbereich",
+    "deleteMask": "Maske löschen",
+    "redo": "Wiederholen"
   }
 }

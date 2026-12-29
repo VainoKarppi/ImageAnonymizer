@@ -68,6 +68,16 @@
     "defaultsSaved": "Sparat som lokala standardvärden.",
     "defaultsError": "Kunde inte spara standardvärden.",
     "defaultsReset": "Standardinställningarna återställda.",
-    "defaultsResetError": "Kunde inte återställa standardvärden."
+    "defaultsResetError": "Kunde inte återställa standardvärden.",
+    "edit": "Redigera mask",
+    "editHint": "Dra över bilden för att dölja ett område. Flytta en mask eller ändra storlek med hörnen.",
+    "shape": "Form",
+    "rectangle": "Rektangel",
+    "circle": "Cirkel",
+    "undo": "Ångra",
+    "done": "Klar",
+    "editCanvas": "Maskeringsområde",
+    "deleteMask": "Ta bort mask",
+    "redo": "Gör om"
   }
 }

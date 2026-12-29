@@ -113,7 +113,7 @@ Useful options: `mode` (`blur`, `pixelate`, `solid`), `face_confidence` (0.1–1
 
 Other routes: `/health` checks the server, `/config` returns UI defaults, `/licenses` returns bundled licenses and notices as JSON, and `POST /settings/defaults` / `POST /settings/defaults/reset` are available only in the desktop window.
 
-Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`) and output dimensions (`X-Output-Width`, `X-Output-Height`). Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
+Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`), output dimensions (`X-Output-Width`, `X-Output-Height`) and masked rectangles (`X-Masks`, semicolon-separated `x,y,w,h` values in output pixels). Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
 
 ### Async jobs
 
@@ -139,6 +139,8 @@ Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A `/jobs`
 The desktop window and browser share a responsive interface. Choose, drop or paste one or more images. Processing starts on upload by default. Turn off **Process on upload** to review the settings first. **Download automatically** saves a PNG for one image or a ZIP of successful results for a batch, including when you process manually. Browser download permissions apply.
 
 Each image is sent separately to `/blur`, and batches run several requests concurrently up to `MaxParallelJobs` (`max_parallel_jobs` in `GET /config`). Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+
+**Edit mask** enables manual masking on the processed image in the browser: drag a rectangle or circle and the region is blurred, pixelated or filled with solid black using the selected masking method (defaulting to the current method in `settings.json`). Automatic detections are returned in the `X-Masks` header and become editable masks too (moved, resized or deleted), with the canvas rebuilt from the original image when auto masks exist. Existing masks can be dragged to move them, resized from their corner handles, and hovering a mask shows a delete button above it (or press Delete/Backspace). Undo and Redo (Ctrl+Z / Ctrl+Y, plus Ctrl+Shift+Z) are kept per image across edit sessions until the image is processed again. The edit is applied to the result PNG used by the single download and ZIP, and the canvas implementation mirrors `Detectors.Mask` in `src/Detectors.cs`. The progress bar and elapsed time hide two seconds after processing completes.
 
 Review each result before sharing. Download the selected PNG or save all successful PNGs in a ZIP built locally in the browser. Failed images are marked in the list and excluded from the ZIP. Changing mask settings keeps the current comparison and downloads available. Press **Process image** again to apply the new settings to the selection. Choosing new files replaces the batch.
 

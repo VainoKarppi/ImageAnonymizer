@@ -53,7 +53,7 @@ function Copy-ReleaseDocs {
     $licensesDirectory = Join-Path $Stage 'licenses'
     New-Item -ItemType Directory -Force -Path $docsDirectory, $licensesDirectory | Out-Null
 
-    foreach ($name in @('README.md', 'THIRD-PARTY.md', 'SECURITY.md')) {
+    foreach ($name in @('README.md', 'DEVELOPERS.md', 'THIRD-PARTY.md', 'SECURITY.md')) {
         Copy-Item -LiteralPath (Join-Path $Root $name) -Destination $docsDirectory -Force
     }
 

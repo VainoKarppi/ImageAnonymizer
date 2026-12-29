@@ -68,6 +68,16 @@
     "defaultsSaved": "Tallennettu paikallisiksi oletuksiksi.",
     "defaultsError": "Oletuksia ei voitu tallentaa.",
     "defaultsReset": "Oletusasetukset palautettu.",
-    "defaultsResetError": "Oletuksia ei voitu palauttaa."
+    "defaultsResetError": "Oletuksia ei voitu palauttaa.",
+    "edit": "Muokkaa peittoa",
+    "editHint": "Piirrä kuvalle peitettävä alue. Siirrä peitettä raahaamalla tai muuta kokoa sen kulmista.",
+    "shape": "Muoto",
+    "rectangle": "Suorakulmio",
+    "circle": "Ympyrä",
+    "undo": "Kumoa",
+    "done": "Valmis",
+    "editCanvas": "Peitettävä alue",
+    "deleteMask": "Poista peite",
+    "redo": "Tee uudelleen"
   }
 }
