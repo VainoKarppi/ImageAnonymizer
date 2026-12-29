@@ -43,7 +43,7 @@ Add options such as `--mode solid`, `--faces false` or `--plates true` to contro
 curl -F "file=@photo.jpg" "http://localhost:5088/blur?plates=true" -o result.png
 ```
 
-Full API reference is built in: start the app with `--server` and open <http://localhost:5088/docs>.
+Start the app with `--server` and open <http://localhost:5088/docs> for the full API reference. The editor and API documentation share the same language selector (English, Finnish, German, French, Swedish and Spanish).
 
 ## Settings
 

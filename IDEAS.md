@@ -82,7 +82,8 @@ These are raw detection counts. The trial had no labelled ground truth or cross-
 
 - [ ] **Partial — saved defaults.** Desktop users can save and reset targets, confidence, resolution, automation and language. Add masking method persistence and port editing with restart guidance.
 - [ ] **Desktop integration.** Accept file paths through Open With, add file associations and tray controls. Make single-instance behaviour optional so the existing multi-window port fallback remains available.
-- [ ] **Accessibility and languages.** Add dark mode, keyboard shortcuts, focus and screen-reader checks. Localize the English-only API docs alongside the five workspace languages.
+- [ ] **Accessibility and languages.** Add dark mode, keyboard shortcuts, focus and screen-reader checks.
+- [x] **Localized API documentation.** The API reference uses the same six languages as the editor.
 - [ ] **Clear workspace.** Release previews, results and caches on demand or after inactivity. Keep server-side job deletion separate and explicit.
 - [ ] **Processing location.** Show whether images go to a local or remote host. Add a strict offline setting for source installations. Published model configurations already disable downloads.
 - [ ] **Private operation.** Omit filenames and identifying request details from logs. Document temporary multipart buffering and offer a bounded memory-only upload policy.

@@ -1,5 +1,5 @@
 """Real model inference smoke tests; synthetic image, not an accuracy benchmark."""
-import json, ssl, struct, sys, time, urllib.error, urllib.request
+import json, re, ssl, struct, sys, time, urllib.error, urllib.request
 from harness import bmp, pdf, png, post_image, post_multipart, server, tiff
 
 with server(sys.argv[1]) as s:
@@ -7,6 +7,23 @@ with server(sys.argv[1]) as s:
     for path in ('/', '/docs', '/workspace.css', '/workspace.js', '/languages.js', '/localizations/languages.json', '/localizations/en.json', '/zip.js', '/docs.css', '/docs.js', '/config'):
         with urllib.request.urlopen(base + path, timeout=15) as response:
             assert response.status == 200
+    with urllib.request.urlopen(base + '/localizations/languages.json') as response:
+        languages = json.load(response)
+    bundled = ('en', 'fi', 'de', 'fr', 'sv', 'es')
+    assert set(bundled).issubset(languages), languages
+    with urllib.request.urlopen(base + '/docs') as response:
+        docs = response.read().decode('utf-8')
+    labels = set(re.findall(r'data-(?:text|label|rich)="([^"]+)"', docs))
+    for code in bundled:
+        with urllib.request.urlopen(base + f'/localizations/{code}.json') as response:
+            messages = json.load(response)['messages']
+        if code == 'en':
+            reference = messages
+            assert labels <= reference.keys(), labels - reference.keys()
+        assert messages.keys() == reference.keys(), (code, messages.keys() ^ reference.keys())
+        for key, value in messages.items():
+            assert value.strip(), (code, key)
+            assert sorted(re.findall(r'\{\d+\}', value)) == sorted(re.findall(r'\{\d+\}', reference[key])), (code, key)
     with urllib.request.urlopen(base + '/config') as response:
         config = json.load(response)
         assert config['default_language'] == 'en'

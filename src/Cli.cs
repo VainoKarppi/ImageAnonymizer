@@ -53,7 +53,7 @@ sealed class CliOptions
         Settings overrides (apply to this run only, instead of settings.json):
           --address <ip>             Bind address (default 127.0.0.1)
           --port <1-65535>           Server port (default 5088)
-          --default-language <lang>  en, fi, de, fr, sv or automatic (default en)
+          --default-language <lang>  en, fi, de, fr, sv, es or automatic (default en)
           --auto-process <bool>      Process images on upload (default true)
           --auto-download <bool>     Download results automatically (default false)
           --https <bool>             Enable HTTPS (default false)
