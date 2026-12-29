@@ -16,6 +16,10 @@
 .PARAMETER Version
     Application version written into the build, in x.y.z format.
 
+.PARAMETER IncludeModels
+    Bundle the checksum-verified models into each release so it runs offline.
+    Models are read from models/, a previous publish or downloaded on demand.
+
 .EXAMPLE
     ./Publish.ps1
     Build framework-dependent releases for every target.
@@ -31,63 +35,31 @@ param(
     [switch]$SelfContained,
 
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.0.0',
+
+    [switch]$IncludeModels
 )
 
 $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $project = Join-Path $root 'ImageAnonymizer.csproj'
-$docsToCopy = @('README.md', 'THIRD-PARTY.md', 'SECURITY.md', 'LICENSE', 'licenses', 'deploy')
 $userFilesToKeep = @('settings.json', 'models')
-
-function Copy-ReleaseDocs {
-    param([string]$Stage)
-
-    foreach ($name in $docsToCopy) {
-        Copy-Item -LiteralPath (Join-Path $root $name) -Destination $Stage -Recurse -Force
-    }
-}
-
-function Copy-PackageLicenses {
-    param([string]$Stage)
-
-    # Collect license and notice files from the packages in the restored dependency graph.
-    $assets = Get-Content (Join-Path $root 'obj/project.assets.json') -Raw | ConvertFrom-Json
-
-    foreach ($library in $assets.libraries.PSObject.Properties) {
-        if ($library.Value.type -ne 'package') { continue }
-
-        foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
-            $packagePath = Join-Path $folder $library.Value.path
-            if (!(Test-Path -LiteralPath $packagePath)) { continue }
-
-            $destination = Join-Path $Stage ('licenses/nuget/' + $library.Name)
-
-            Get-ChildItem -LiteralPath $packagePath -Recurse -File |
-                Where-Object { $_.Name -match '(?i)license|notice|copyright|\.nuspec$' } |
-                ForEach-Object {
-                    $relative = $_.FullName.Substring($packagePath.Length).TrimStart([char[]]@('/', '\'))
-                    $target = Join-Path $destination $relative
-                    New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-                    Copy-Item -LiteralPath $_.FullName -Destination $target -Force
-                }
-
-            break
-        }
-    }
-}
+. (Join-Path $root 'Publish.Common.ps1')
 
 function Copy-UserFiles {
-    param([string]$Stage, [string]$ExistingOutput)
+    param([string]$Stage, [string]$ExistingOutput, [switch]$SkipModels)
 
     # Keep deployment settings and downloaded models from a previous publish.
     foreach ($name in $userFilesToKeep) {
+        if ($SkipModels -and $name -eq 'models') { continue }
         $existing = Join-Path $ExistingOutput $name
         if (Test-Path -LiteralPath $existing) {
             Copy-Item -LiteralPath $existing -Destination $Stage -Recurse -Force
         }
     }
+
+    if ($SkipModels) { return }
 
     # Keep model files stored in the directory configured by the previous models.json.
     $existingConfig = Join-Path $ExistingOutput 'models.json'
@@ -135,13 +107,23 @@ foreach ($rid in $Runtime) {
         -p:UseAppHost=true `
         -p:PublishSingleFile=false `
         -p:PublishTrimmed=false `
+        -p:DebugType=none `
+        -p:DebugSymbols=false `
         -o $stage
 
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $rid" }
 
-    Copy-ReleaseDocs -Stage $stage
-    Copy-PackageLicenses -Stage $stage
-    Copy-UserFiles -Stage $stage -ExistingOutput $output
+    Remove-UnusedPublishFiles -Stage $stage
+    Copy-ReleaseDocs -Root $root -Stage $stage
+    Copy-PackageLicenses -Root $root -Stage $stage
+    Copy-UserFiles -Stage $stage -ExistingOutput $output -SkipModels:$IncludeModels
+
+    if ($IncludeModels) {
+        Copy-BundledModels -Root $root -Stage $stage -SearchDirectories @(
+            $output, (Join-Path $output 'models'),
+            (Join-Path $root "dist/$rid"), (Join-Path $root "dist/$rid/models"))
+        Write-BundledModelsConfig -Root $root -Stage $stage
+    }
 
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
     Move-Item -LiteralPath $stage -Destination $output

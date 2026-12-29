@@ -23,7 +23,16 @@ chmod +x ImageAnonymizer
 ./ImageAnonymizer
 ```
 
-The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. Change app settings in `settings.json`, then restart. Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
+The first launch downloads the models, so you’ll need internet access once. Model filenames, URLs, checksums, the download timeout and the model directory live in `models.json`. Set `path` to a relative path (resolved from the app folder; default `./`) or an absolute path. `face` and `plate` are ordered lists: the first entry is the preferred model and later entries are used automatically if downloading, loading or inference fails. An entry with `"url": null` uses only the local file and requires `sha256`. Change app settings in `settings.json`, then restart.
+
+Launch modes:
+
+- No arguments: opens a native desktop window showing the web app (falls back to the browser if the window cannot be created).
+- `--web`: starts the server and opens the default browser.
+- `--server`: starts the server only (no window or browser). `--skip` without a mode flag also runs server-only.
+- `--skip`: skips the first-time setup wizard (for unattended launches).
+
+Open `http://localhost:5088/` for the web app, `/docs` for help, or `/swagger` for the API explorer.
 
 ### HTTPS
 
@@ -44,7 +53,9 @@ Set `Https` to `true` in `settings.json` to serve the app over HTTPS on the conf
 
 ## Publish
 
-Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, or `-SelfContained` to include .NET. Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and downloaded model files.
+Install the .NET 10 SDK and PowerShell, then run `./Publish.ps1`. Add `-Runtime linux-arm64` for a single target, `-SelfContained` to include .NET, or `-IncludeModels` to bundle the checksum-verified models for offline use (in the release `models/` folder). Copy the whole publish folder. Publishing replaces old output but keeps `settings.json` and downloaded model files, and drops debug symbols, import libraries and other unused files.
+
+For an offline desktop app, run `./Publish.App.ps1`. It builds self-contained single-file releases into `dist/<rid>`: one executable next to `models/`, `web/` and the config files, with a `models.json` that points at `models/` and never downloads, and a default `settings.json` (configurable with `-Address` and `-Port`). The executable opens the desktop window by default; see the launch modes above. Models are taken from `models/`, a previous release, `publish/<rid>`, or downloaded and verified on demand.
 
 ## API
 

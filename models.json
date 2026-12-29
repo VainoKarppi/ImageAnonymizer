@@ -5,14 +5,14 @@
     {
       "file": "face_detection_yunet_2023mar.onnx",
       "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-      "sha256": null
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
     }
   ],
   "plate": [
     {
       "file": "plate_rtdetr.onnx",
       "url": "https://huggingface.co/Topurrra/rtdetr-license-plate-detection-onnx/resolve/aecb24a78e31cea03f59b83156d55dde84f20d94/plate_rtdetr.onnx",
-      "sha256": null
+      "sha256": "50f9bf9d7eaa97ade59063ba608107203d0575a84c0fb27e0ebf3bab6f594366"
     }
   ]
 }

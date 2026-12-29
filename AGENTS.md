@@ -12,6 +12,7 @@ python tests/smoke.py publish/win-x64
 python tests/examples.py publish/win-x64
 ```
 
+- `Publish.App.ps1` builds offline desktop releases with bundled models into `dist/<rid>`; `smoke.py`/`examples.py` can run against those folders too (provision `models/` beforehand on an offline machine).
 - `smoke.py`: startup, routes, option validation, PNG size/headers on a synthetic image.
 - `examples.py`: real inference on `examples/*.png`; asserts faces/plates are found.
 - Both copy `publish/<rid>` to a temp folder. First run downloads the models; later runs reuse copies already in the publish folder.

@@ -1,14 +1,33 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
+using Photino.NET;
 using SkiaSharp;
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 var root = AppContext.BaseDirectory;
 var settingsPath = Path.Combine(root, "settings.json");
+
+LaunchMode? requestedMode = null;
+foreach (var arg in args)
+{
+    requestedMode = arg switch
+    {
+        "--server" => LaunchMode.Api,
+        "--web" => LaunchMode.Web,
+        "--gui" => LaunchMode.Gui,
+        _ => requestedMode
+    };
+}
+
+var skipSetup = args.Contains("--skip");
+// --skip without an explicit mode keeps the unattended headless behavior.
+var launchMode = requestedMode ?? (skipSetup ? LaunchMode.Api : LaunchMode.Gui);
 var json = new JsonSerializerOptions { WriteIndented = true };
 var settings = File.Exists(settingsPath)
     ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(settingsPath), json)
@@ -17,7 +36,7 @@ var settings = File.Exists(settingsPath)
 
 if (!File.Exists(settingsPath))
 {
-    if (!args.Contains("--skip"))
+    if (!skipSetup)
     {
         if (Console.IsInputRedirected)
         {
@@ -83,11 +102,12 @@ var modelDirectory = modelsConfig.ResolveDirectory(root);
 Directory.CreateDirectory(modelDirectory);
 
 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(modelsConfig.DownloadTimeoutMinutes) };
-var faceModels = await PrepareModels(modelsConfig.Face, "face");
-var plateModels = await PrepareModels(modelsConfig.Plate, "plate");
+var faceModels = PrepareModels(modelsConfig.Face, "face").GetAwaiter().GetResult();
+var plateModels = PrepareModels(modelsConfig.Plate, "plate").GetAwaiter().GetResult();
 
 using var detectors = new Detectors(faceModels, plateModels);
-var builder = WebApplication.CreateBuilder(args.Where(x => x != "--skip").ToArray());
+var builder = WebApplication.CreateBuilder(
+    args.Where(x => x is not ("--skip" or "--server" or "--web" or "--gui")).ToArray());
 var host = settings.Address.Contains(':') ? $"[{settings.Address}]" : settings.Address;
 var scheme = settings.Https ? "https" : "http";
 builder.WebHost.UseUrls($"{scheme}://{host}:{settings.Port}");
@@ -252,7 +272,235 @@ app.MapPost("/blur", async (
     }
 }).DisableAntiforgery();
 
-await app.RunAsync();
+app.StartAsync().GetAwaiter().GetResult();
+
+var displayHost = settings.Address is "0.0.0.0" or "::" ? "127.0.0.1" : host;
+var appUrl = $"{scheme}://{displayHost}:{settings.Port}/";
+
+if (launchMode == LaunchMode.Gui)
+{
+    var consoleHidden = HideOwnedConsoleWindow();
+
+    if (ShowGuiWindow(appUrl, app, out var guiError))
+    {
+        app.StopAsync().GetAwaiter().GetResult();
+        return;
+    }
+
+    if (consoleHidden)
+    {
+        RestoreConsoleWindow();
+    }
+
+    Console.Error.WriteLine($"GUI unavailable: {guiError}. Falling back to the browser.");
+    launchMode = LaunchMode.Web;
+}
+
+if (launchMode == LaunchMode.Web)
+{
+    OpenBrowser(appUrl);
+}
+
+Console.WriteLine($"ImageAnonymizer is running at {appUrl}");
+app.WaitForShutdownAsync().GetAwaiter().GetResult();
+
+static bool ShowGuiWindow(string url, WebApplication app, out string? error)
+{
+    error = null;
+
+    if (OperatingSystem.IsLinux()
+        && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
+        && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+    {
+        error = "no display detected";
+        return false;
+    }
+
+    if (!OperatingSystem.IsWindows())
+    {
+        try
+        {
+            var window = CreateGuiWindow(url);
+            CloseWithApp(window, app, static () => false);
+            window.WaitForClose();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    // WebView2 requires an STA thread and the main thread's apartment cannot be
+    // changed after startup, so run the window on its own STA thread.
+    PhotinoWindow? guiWindow = null;
+    Exception? failure = null;
+    var windowClosed = false;
+    using var created = new ManualResetEventSlim();
+    using var closed = new ManualResetEventSlim();
+
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            guiWindow = CreateGuiWindow(url);
+            created.Set();
+            guiWindow.WaitForClose();
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+            created.Set();
+        }
+        finally
+        {
+            Volatile.Write(ref windowClosed, true);
+            closed.Set();
+        }
+    });
+
+    thread.IsBackground = true;
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    created.Wait();
+
+    if (failure is not null || guiWindow is null)
+    {
+        error = failure?.Message ?? "window creation failed";
+        return false;
+    }
+
+    CloseWithApp(guiWindow, app, () => Volatile.Read(ref windowClosed));
+    closed.Wait();
+
+    if (failure is not null)
+    {
+        error = failure.Message;
+        return false;
+    }
+
+    return true;
+}
+
+static PhotinoWindow CreateGuiWindow(string url)
+{
+    // Give the web view its own profile folder instead of Photino's shared default.
+    var profileDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ImageAnonymizer");
+    Directory.CreateDirectory(profileDirectory);
+
+    var window = new PhotinoWindow()
+        .SetLogVerbosity(0)
+        .SetTemporaryFilesPath(profileDirectory)
+        .SetTitle("ImageAnonymizer")
+        .SetUseOsDefaultSize(false)
+        .SetSize(1200, 860)
+        .SetMinSize(480, 480)
+        .SetResizable(true)
+        .Center()
+        .SetDevToolsEnabled(false);
+
+    if (OperatingSystem.IsWindows())
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "web", "logo.ico");
+        if (File.Exists(iconPath))
+        {
+            window.SetIconFile(iconPath);
+        }
+    }
+
+    return window.Load(url);
+}
+
+static void CloseWithApp(PhotinoWindow window, WebApplication app, Func<bool> isClosed)
+{
+    app.Lifetime.ApplicationStopping.Register(() =>
+    {
+        if (isClosed())
+        {
+            return;
+        }
+
+        try
+        {
+            window.Close();
+        }
+        catch
+        {
+            // The window may already be closed.
+        }
+    });
+}
+
+static void OpenBrowser(string url)
+{
+    try
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            Process.Start("open", url);
+        }
+        else
+        {
+            Process.Start("xdg-open", url);
+        }
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"Could not open the browser: {exception.Message}");
+        Console.WriteLine($"Open {url} in a browser.");
+    }
+}
+
+static bool HideOwnedConsoleWindow()
+{
+    if (!OperatingSystem.IsWindows())
+    {
+        return false;
+    }
+
+    try
+    {
+        var window = NativeConsole.GetConsoleWindow();
+        var processes = new uint[2];
+
+        // Hide the console only when it belongs to this process alone (double-click launch),
+        // so an existing terminal window is left alone.
+        if (window != IntPtr.Zero && NativeConsole.GetConsoleProcessList(processes, (uint)processes.Length) == 1)
+        {
+            NativeConsole.ShowWindow(window, 0);
+            return true;
+        }
+    }
+    catch
+    {
+        // Hiding the console is cosmetic.
+    }
+
+    return false;
+}
+
+static void RestoreConsoleWindow()
+{
+    try
+    {
+        var window = NativeConsole.GetConsoleWindow();
+        if (window != IntPtr.Zero)
+        {
+            NativeConsole.ShowWindow(window, 5);
+        }
+    }
+    catch
+    {
+        // Restoring the console is cosmetic.
+    }
+}
 
 static bool ValidPlateConfidence(string value) =>
     float.TryParse(value, CultureInfo.InvariantCulture, out var number)
@@ -316,6 +564,11 @@ async Task Download(ModelSettings model, string path)
     {
         VerifyChecksum(path, model);
         return;
+    }
+
+    if (string.IsNullOrWhiteSpace(model.Url))
+    {
+        throw new InvalidDataException($"Model file not found: {model.File}");
     }
 
     Console.WriteLine($"Downloading {model.File}...");
@@ -458,8 +711,8 @@ class ModelSettings
     {
         if (string.IsNullOrWhiteSpace(File)
             || Path.GetFileName(File) != File
-            || !Uri.TryCreate(Url, UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https")
+            || !string.IsNullOrWhiteSpace(Url) && (!Uri.TryCreate(Url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            || string.IsNullOrWhiteSpace(Url) && Sha256 is null
             || Sha256 is not null && (Sha256.Length != 64 || !Sha256.All(Uri.IsHexDigit)))
         {
             throw new InvalidDataException($"Invalid {name} model settings in models.json");
@@ -495,4 +748,23 @@ class Settings
             throw new InvalidDataException("Invalid settings.json");
         }
     }
+}
+
+enum LaunchMode
+{
+    Api,
+    Web,
+    Gui
+}
+
+static class NativeConsole
+{
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr window, int command);
 }

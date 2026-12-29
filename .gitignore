@@ -1,6 +1,7 @@
 bin/
 obj/
 publish/
+dist/
 settings.json
 models/
 *.tmp

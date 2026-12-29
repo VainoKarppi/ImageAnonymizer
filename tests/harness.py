@@ -47,7 +47,7 @@ def server(app_dir):
         proc = None
         try:
             # First start must generate settings using --skip. Use a private ephemeral port on restart.
-            proc = subprocess.Popen([str(exe), '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen([str(exe), '--server', '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 30
             while not (root / 'settings.json').exists():
                 if proc.poll() is not None or time.monotonic() > deadline:
@@ -85,7 +85,7 @@ def server(app_dir):
                     settings.pop('CertificatePassword', None)
                     context = None
                 (root / 'settings.json').write_text(json.dumps(settings))
-                proc = subprocess.Popen([str(exe), '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+                proc = subprocess.Popen([str(exe), '--server', '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
                 base = f'{"https" if https else "http"}://127.0.0.1:{settings["Port"]}'
                 deadline = time.monotonic() + 360
                 while True:
