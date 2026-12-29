@@ -18,8 +18,8 @@ python tests/cli.py dist/win-x64
 - `scripts/Publish.App.ps1` builds offline desktop releases with bundled models into `dist/<rid>`; `smoke.py`/`examples.py` run against those folders (provision `models/` beforehand on an offline machine).
 - `smoke.py`: startup, routes, option validation, PNG size/headers on a synthetic image.
 - `examples.py`: real inference on `examples/*.png`; asserts faces/plates are found.
-- All suites copy `dist/<rid>` to a temp folder. First run downloads the models; later runs reuse copies already in the release folder.
-- CI (`.github/workflows/ci.yml`) runs all suites on linux-x64, linux-arm64 and win-x64, and cross-publishes all six targets (including macOS) on Linux. On Linux use `-Runtime linux-x64` and the matching `dist/` path.
+- All suites copy `dist/<rid>` to a temp folder. The published folder already includes verified model files.
+- CI (`.github/workflows/ci.yml`) runs application integration tests on linux-x64, linux-arm64 and win-x64. Linux x64 also tests ZIP and release tools. Windows ARM64 and macOS targets are cross-built on Linux. On Linux use `-Runtime linux-x64` and the matching `dist/` path.
 - For smoke tests on machines with a read-only certificate store, set `IMAGEANONYMIZER_TEST_PFX` to a temporary test PFX with password `test`. Otherwise the test harness uses `dotnet dev-certs`.
 
 ### Manual UI check
@@ -66,7 +66,7 @@ ImageAnonymizer --input images/ --output masked/
 
 ### Settings
 
-The first launch downloads the models, so you’ll need internet access once. Change server settings in `settings.json`, then restart.
+Full releases include both models. Source builds can download missing pinned weights. Change server settings in `settings.json`, then restart.
 
 `MaxParallelJobs` in `settings.json` caps how many images are processed at the same time. `0` (default) is automatic: half the available CPU cores for the HTTP server and desktop window, all cores for `--input`/`--output` batch conversion. Set a positive number to cap it explicitly. `JobRetentionMinutes` (default `30`) controls how long async job results stay in memory. The same values are available as `--max-parallel-jobs` and `--job-retention-minutes`.
 
@@ -158,11 +158,11 @@ Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, c
 
 ### Linux service
 
-Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f` (systemd `Restart=on-failure` restarts crashes). The unit also passes `--log-file`, writing `/opt/imageanonymizer/ImageAnonymizer.log` (2 MiB capped).
+Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f` (systemd `Restart=on-failure` restarts crashes). The unit also passes `--log-file`, writing `/var/log/imageanonymizer/ImageAnonymizer.log` (2 MiB capped).
 
 ### Windows service
 
-Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. The installer shows the release folder, install folder, effective settings, service account, command and log file, and asks for confirmation before making changes; pass `-InstallDir` to choose another folder or `-Force` to skip the prompt. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer`. Windows service recovery actions restart the process after failures (reset daily; 10s, 10s, 30s delays); Task Scheduler is not used. Logs are written to `ImageAnonymizer.log` in the install folder (2 MiB capped) and errors go to Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
+Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. The installer shows the release folder, install folder, effective settings, service account, command and log file, and asks for confirmation before making changes; pass `-InstallDir` to choose another folder or `-Force` to skip the prompt. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer`. Windows service recovery actions restart the process after failures (reset daily; 10s, 10s, 30s delays); Task Scheduler is not used. Logs are written to `logs/ImageAnonymizer.log` in the install folder (2 MiB capped) and errors go to Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
 
 ## Security
 
@@ -170,13 +170,15 @@ The app listens on localhost by default and has no login. Built-in HTTPS encrypt
 
 ## Maintaining releases
 
-Review [THIRD-PARTY.md](THIRD-PARTY.md) and run CI first. Protect `main` so pull requests need the `Required checks` result. Enable Dependabot security updates. Set `ENABLE_DEPENDABOT_AUTOMERGE=true` only after that protection is on. When you’re ready, set `ENABLE_RELEASES=true` and run the Release workflow once.
+See [Security updates and release operations](SECURITY-UPDATES.md) for branch protection, release variables, dependency policy, daily runtime servicing, attestation verification and installation. The hosted release job publishes a self-contained offline archive and a smaller update per platform. Both use the same binary.
+
+Run `python tests/release.py` with Python 3.11 or newer for offline planner, packaging and integrity tests. The GitHub Actions build uses `scripts/NuGet.Release.Config` to audit against nuget.org. Local builds respect the developer's configured package sources.
 
 ## Source layout
 
 - `src/` contains the .NET project: `Program.cs` configures Kestrel and application lifetime; `StartupSettings.cs` handles launch options, first-run setup and TLS certificates; `DesktopHost.cs` manages Photino and desktop shutdown; `WindowsConsole.cs` connects the Windows server to a console; `ModelLoader.cs` prepares verified models for `Detectors.cs`; `AppEndpoints.cs` maps the UI and `/blur`; `Jobs.cs` implements the async `/jobs` API; `ProcessingHub.cs` bounds concurrent image inference; `ImageOps.cs` handles image transformations.
 - `src/web/` contains the workspace, API reference, CSS, JavaScript and `localizations/`. Restart the server after changing these files.
-- `scripts/` contains `Publish.App.ps1`, the single release builder.
+- `scripts/` contains `Publish.App.ps1`, the release builder used locally and in CI, and `release.py` for planning, runtime checks and packaging.
 
 ## Rules
 

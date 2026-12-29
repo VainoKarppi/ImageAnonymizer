@@ -10,20 +10,24 @@ See [FEATURES.md](FEATURES.md) for the complete list of implemented features.
 
 ## Download and run
 
-1. Download the latest release for your computer from [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest) and extract it.
+1. Download the **full archive** (without `-update`) from the latest release for your computer from [releases/latest](https://github.com/VainoKarppi/ImageAnonymizer/releases/latest) and extract it.
 2. Start the app:
    - **Windows:** double-click `ImageAnonymizer.exe`.
    - **Linux / macOS:** open a terminal in the folder and run `./ImageAnonymizer` (run `chmod +x ImageAnonymizer` first if needed).
-3. A window opens with the image tool. The first launch downloads the detection models, so you need an internet connection once.
+3. A window opens with the image tool. Full archives include the .NET runtime and both detection models. No first-run internet connection is needed.
 
 Prefer a browser? Run `ImageAnonymizer --server` and open <http://localhost:5088/>.
+
+## Security updates
+
+Install new releases to receive bundled .NET and ASP.NET Core fixes. Existing installations can reuse their models with the smaller `-update` archive. The app stays offline. An optional [verified download helper and upgrade guide](SECURITY-UPDATES.md) covers desktop and service updates.
 
 ## Mask your photos
 
 1. **Add images** — drop files onto the window, click to choose them, or paste from the clipboard. JPEG, PNG, WebP, BMP, AVIF, TIFF and PDF are supported (PDF uses the largest embedded image; AVIF is decoded in the app’s browser view).
 2. **Pick what to hide** — faces and/or license plates, and choose **blur**, **pixelate** or **solid**.
 3. **Compare** — drag the vertical divider to compare the original with the result.
-4. **Touch up** — click **Edit mask**, pick a rectangle or circle and a masking method, then drag over anything detection missed. Automatic face and plate masks can be moved, resized or removed too. Drag an existing mask to move it, drag its corners to resize it, or hover over it and click the trash button (or press Delete) to remove it. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step through your edits.
+4. **Touch up** — click **Edit**, pick a rectangle or circle and a masking method, then drag over anything detection missed. Automatic face and plate masks can be moved, resized or removed too. Drag an existing mask to move it, drag its corners to resize it, or hover over it and click the trash button (or press Delete) to remove it. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step through your edits.
 5. **Download** — save the masked image (PNG by default), or all results as a ZIP.
 
 **Always check the result before sharing.** Detection is not perfect, and a solid mask is the safest choice for sensitive images.

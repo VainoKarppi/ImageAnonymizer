@@ -74,8 +74,9 @@ if (-not $InstallDir) {
 
 $targetRoot = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $exe = Join-Path $targetRoot 'ImageAnonymizer.exe'
-$logFile = Join-Path $targetRoot 'ImageAnonymizer.log'
-$binPath = '"' + $exe + '" --server --skip-setup --log-file'
+$logDir = Join-Path $targetRoot 'logs'
+$logFile = Join-Path $logDir 'ImageAnonymizer.log'
+$binPath = '"' + $exe + '" --server --skip-setup --log-file "' + $logFile + '"'
 
 function Show-SettingsSummary {
     param([string]$Path)
@@ -146,6 +147,20 @@ if ($Force) {
     }
 }
 
+# A small update archive is valid only on a compatible existing installation.
+$hasModels = Test-Path -LiteralPath (Join-Path $sourceRoot 'models') -PathType Container
+if (!$hasModels -and !(Test-Path -LiteralPath (Join-Path $targetRoot 'settings.json') -PathType Leaf)) {
+    Fail 'Use the full archive for first installation.'
+}
+$modelRoot = if ($hasModels) { $sourceRoot } else { $targetRoot }
+$config = Get-Content -LiteralPath (Join-Path $sourceRoot 'models.json') -Raw | ConvertFrom-Json
+foreach ($model in @($config.face) + @($config.plate)) {
+    $path = Join-Path (Join-Path $modelRoot 'models') $model.file
+    if (!(Test-Path -LiteralPath $path -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $model.sha256) {
+        Fail "Missing or incompatible model $($model.file). Use the full archive."
+    }
+}
 New-Item -ItemType Directory -Force -Path $targetRoot | Out-Null
 
 if ($service) {
@@ -165,6 +180,9 @@ if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalI
     Write-Host "Installing to $targetRoot..."
     try {
         foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force) {
+            if ($item.Name -notin @('ImageAnonymizer.exe', 'models', 'models.json', 'models.sha256',
+                'web', 'licenses', 'docs', 'deploy', 'settings.json', 'settings-local.json',
+                'release.json', 'sbom.cdx.json')) { continue }
             $destination = Join-Path $targetRoot $item.Name
 
             if ($item.Name -ieq 'settings.json' -or $item.Name -ieq 'settings-local.json') {
@@ -173,11 +191,12 @@ if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalI
                     Copy-Item -LiteralPath $item.FullName -Destination $destination -Force
                 }
             } elseif ($item.Name -ieq 'models') {
-                # Keep existing model files and copy any that are missing.
+                # Only a full archive can repair missing or incompatible weights.
                 New-Item -ItemType Directory -Force -Path $destination | Out-Null
                 foreach ($model in Get-ChildItem -LiteralPath $item.FullName -Force) {
                     $modelDestination = Join-Path $destination $model.Name
-                    if (-not (Test-Path -LiteralPath $modelDestination)) {
+                    if (!(Test-Path -LiteralPath $modelDestination) -or
+                        (Get-FileHash -LiteralPath $modelDestination).Hash -ne (Get-FileHash -LiteralPath $model.FullName).Hash) {
                         Copy-Item -LiteralPath $model.FullName -Destination $modelDestination -Recurse -Force
                     }
                 }
@@ -223,10 +242,13 @@ Invoke-Sc -Arguments @('description', $ServiceName, $ServiceDescription)
 Invoke-Sc -Arguments @('failure', $ServiceName, 'reset=', '86400', 'actions=', 'restart/10000/restart/10000/restart/30000')
 Invoke-Sc -Arguments @('failureflag', $ServiceName, '1')
 
-& icacls.exe $targetRoot /grant "${ServiceAccount}:(OI)(CI)M" /Q | Out-Null
+& icacls.exe $targetRoot /grant:r "${ServiceAccount}:(OI)(CI)RX" /Q | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Fail "Could not grant $ServiceAccount access to $targetRoot."
 }
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+& icacls.exe $logDir /grant:r "${ServiceAccount}:(OI)(CI)M" /Q | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail "Could not grant write access to $logDir." }
 
 try {
     Add-Type -AssemblyName System.Diagnostics.EventLog -ErrorAction SilentlyContinue
