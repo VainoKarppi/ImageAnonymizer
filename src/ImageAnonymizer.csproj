@@ -7,7 +7,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <ApplicationIcon>web\logo.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);../dist/**</DefaultItemExcludes>
-    <NoWarn>$(NoWarn);NETSDK1236</NoWarn>
+    <!-- Trim analysis warnings come only from unused ASP.NET Core framework assemblies (MVC, Razor, Blazor). -->
+    <NoWarn>$(NoWarn);NETSDK1236;IL2026;IL2104</NoWarn>
     <TrimmerSingleWarn>true</TrimmerSingleWarn>
   </PropertyGroup>
   <ItemGroup>
