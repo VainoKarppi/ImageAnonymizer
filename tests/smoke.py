@@ -4,7 +4,7 @@ from harness import png, post_image, server
 
 with server(sys.argv[1]) as s:
     base = s.base
-    for path in ('/', '/docs', '/config', '/openapi.json', '/swagger/index.html'):
+    for path in ('/', '/docs', '/workspace.css', '/workspace.js', '/zip.js', '/docs.css', '/docs.js', '/config', '/openapi.json', '/swagger/index.html'):
         with urllib.request.urlopen(base + path, timeout=15) as response:
             assert response.status == 200
     image = png(1920, 1080)

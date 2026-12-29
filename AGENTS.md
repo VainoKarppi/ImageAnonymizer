@@ -19,7 +19,7 @@ python tests/examples.py publish/win-x64
 - CI (`.github/workflows/ci.yml`) runs both suites on linux-x64, linux-arm64 and win-x64, and cross-publishes all six targets (including macOS) on Linux. On Linux use `-Runtime linux-x64` and the matching publish path.
 
 ## Manual UI check
-Run the published executable with `--skip`, open `http://127.0.0.1:5088/` and `/docs`, upload an `examples/` image, and check the masked result and `X-Faces-Detected` / `X-Plates-Detected` headers. `POST /blur?faces=false&plates=false` must return 422.
+Run the published executable with `--server` using the default settings, open `http://127.0.0.1:5088/` and `/docs`, upload an `examples/` image, and check the masked result and `X-Faces-Detected` / `X-Plates-Detected` headers. `POST /blur?faces=false&plates=false` must return 422.
 
 ## Models
 - `models.json` `path` is absolute or relative to the app folder (default `./`).

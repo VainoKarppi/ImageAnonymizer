@@ -5,812 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Image Anonymizer</title>
     <link rel="icon" href="./logo.svg" type="image/svg+xml">
-    <style>
-      :root {
-        color-scheme: light;
-        --bg: #f4f6f8;
-        --paper: #fff;
-        --ink: #17232e;
-        --muted: #60717d;
-        --line: #dce3e8;
-        --brand: #156d62;
-        --brand-dark: #10564d;
-        --soft: #e9f4f1;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-
-      button,
-      input,
-      select {
-        font: inherit;
-      }
-
-      button,
-      a,
-      input,
-      select,
-      label[for] {
-        -webkit-tap-highlight-color: transparent;
-      }
-
-      a {
-        color: var(--brand);
-      }
-
-      button {
-        cursor: pointer;
-      }
-
-      button:disabled {
-        cursor: not-allowed;
-        opacity: .5;
-      }
-
-      button:focus-visible,
-      a:focus-visible,
-      input:focus-visible,
-      select:focus-visible,
-      label:focus-within {
-        outline: 3px solid #79bfb2;
-        outline-offset: 3px;
-      }
-
-      header {
-        display: flex;
-        align-items: center;
-        height: 68px;
-        background: var(--paper);
-        border-bottom: 1px solid var(--line);
-      }
-
-      header > div {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        max-width: 1220px;
-        margin: auto;
-        padding: 0 28px;
-      }
-
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 20px;
-        font-weight: 750;
-        letter-spacing: -.7px;
-      }
-
-      .mark {
-        display: block;
-        width: 34px;
-        height: 34px;
-        border-radius: 10px;
-      }
-
-      .api {
-        font-size: 13px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-
-      main {
-        max-width: 1220px;
-        margin: auto;
-        padding: 38px 28px 48px;
-      }
-
-      h1 {
-        margin: 0 0 8px;
-        font-size: clamp(28px, 4vw, 36px);
-        line-height: 1.15;
-        letter-spacing: -1.4px;
-      }
-
-      h2 {
-        margin: 0;
-        font-size: 17px;
-        letter-spacing: -.3px;
-      }
-
-      p {
-        margin: 0;
-      }
-
-      .intro {
-        max-width: 680px;
-        color: var(--muted);
-      }
-
-      .workspace {
-        display: grid;
-        grid-template-columns: 310px minmax(0, 1fr);
-        align-items: start;
-        gap: 20px;
-        margin-top: 28px;
-      }
-
-      .panel {
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--paper);
-        box-shadow: 0 2px 6px #20304005;
-      }
-
-      .settings {
-        display: grid;
-        gap: 22px;
-        padding: 21px;
-      }
-
-      .group {
-        display: grid;
-        gap: 9px;
-      }
-
-      .group > label,
-      .label {
-        font-size: 13px;
-        font-weight: 650;
-      }
-
-      .hint {
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .drop {
-        display: grid;
-        gap: 4px;
-        padding: 19px 10px;
-        border: 1.5px dashed #90aba7;
-        border-radius: 11px;
-        background: #f8fbfa;
-        text-align: center;
-        cursor: pointer;
-      }
-
-      .drop:hover,
-      .drop.over {
-        border-color: var(--brand);
-        background: var(--soft);
-      }
-
-      .upload-symbol {
-        color: var(--brand);
-        font-size: 28px;
-        line-height: 1.2;
-      }
-
-      .drop strong {
-        color: var(--brand);
-        font-size: 14px;
-      }
-
-      .drop input {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
-      }
-
-      .filename {
-        overflow-wrap: anywhere;
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      select,
-      input[type="number"] {
-        width: 100%;
-        min-width: 0;
-        padding: 10px;
-        border: 1px solid #cbd6db;
-        border-radius: 8px;
-        background: white;
-        color: var(--ink);
-      }
-
-      input[type="range"] {
-        width: 100%;
-        margin: 0;
-        accent-color: var(--brand);
-      }
-
-      .range-title {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .range-title output {
-        color: var(--brand);
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .primary {
-        padding: 12px 16px;
-        border: 0;
-        border-radius: 9px;
-        background: var(--brand);
-        color: white;
-        font-weight: 700;
-      }
-
-      .primary:not(:disabled):hover {
-        background: var(--brand-dark);
-      }
-
-      .secondary {
-        padding: 9px 13px;
-        border: 1px solid #cad6db;
-        border-radius: 8px;
-        background: white;
-        color: var(--ink);
-        font-weight: 650;
-      }
-
-      .secondary:not(:disabled):hover {
-        background: #f3f6f7;
-      }
-
-      .results {
-        min-width: 0;
-        overflow: hidden;
-      }
-
-      .results-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 18px 20px;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .previews {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-      }
-
-      .preview {
-        min-width: 0;
-        padding: 16px;
-      }
-
-      .preview + .preview {
-        border-left: 1px solid var(--line);
-      }
-
-      .preview-title {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 12px;
-        font-size: 13px;
-        font-weight: 650;
-      }
-
-      .meta {
-        color: var(--muted);
-        font-size: 11px;
-        font-weight: 400;
-        text-align: right;
-      }
-
-      .stage {
-        position: relative;
-        display: grid;
-        height: 350px;
-        place-items: center;
-        overflow: hidden;
-        border-radius: 10px;
-        background-color: #f0f3f5;
-        background-image:
-          linear-gradient(45deg, #e8edf0 25%, transparent 25%),
-          linear-gradient(-45deg, #e8edf0 25%, transparent 25%),
-          linear-gradient(45deg, transparent 75%, #e8edf0 75%),
-          linear-gradient(-45deg, transparent 75%, #e8edf0 75%);
-        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
-        background-size: 20px 20px;
-      }
-
-      .stage img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        cursor: zoom-in;
-      }
-
-      .stage img:focus-visible {
-        outline: 3px solid #79bfb2;
-        outline-offset: -3px;
-      }
-
-      .lightbox {
-        width: min(92vw, 1200px);
-        max-width: 92vw;
-        max-height: 90vh;
-        padding: 0;
-        border: 0;
-        border-radius: 14px;
-        background: #0e1a22;
-        color: #edf5f7;
-        box-shadow: 0 24px 80px #0008;
-      }
-
-      .lightbox::backdrop {
-        background: #08131abf;
-      }
-
-      .lightbox-inner {
-        display: flex;
-        flex-direction: column;
-        max-height: 90vh;
-      }
-
-      .lightbox-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 10px 14px;
-        border-bottom: 1px solid #ffffff20;
-      }
-
-      .lightbox-head h2 {
-        color: #edf5f7;
-        font-size: 14px;
-      }
-
-      .lightbox-close {
-        display: grid;
-        width: 32px;
-        height: 32px;
-        place-items: center;
-        border: 1px solid #ffffff35;
-        border-radius: 8px;
-        background: #ffffff12;
-        color: white;
-        font-size: 20px;
-        line-height: 1;
-      }
-
-      .lightbox-close:hover {
-        background: #ffffff24;
-      }
-
-      .lightbox-image {
-        display: block;
-        width: auto;
-        height: auto;
-        max-width: 100%;
-        max-height: calc(90vh - 53px);
-        margin: 0 auto;
-        object-fit: contain;
-        background: #0b141a;
-      }
-
-      .placeholder {
-        margin: 12px;
-        padding: 16px;
-        border: 1px solid #e0e6ea;
-        border-radius: 9px;
-        background: #f8fafbdc;
-        color: var(--muted);
-        font-size: 13px;
-        text-align: center;
-      }
-
-      .placeholder b {
-        display: block;
-        margin-bottom: 4px;
-        color: #54646f;
-      }
-
-      .progress {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 14px 20px 0;
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .progress-track {
-        flex: 1;
-        height: 8px;
-        overflow: hidden;
-        border-radius: 999px;
-        background: #e7edf0;
-      }
-
-      .progress-bar {
-        width: 0;
-        height: 100%;
-        border-radius: inherit;
-        background: linear-gradient(90deg, var(--brand), #46a297);
-        transition: width .15s linear;
-      }
-
-      .progress-time {
-        min-width: 62px;
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .status {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 56px;
-        padding: 15px 20px;
-        border-top: 1px solid var(--line);
-        color: var(--muted);
-        font-size: 13px;
-      }
-
-      .status.error {
-        background: #fff1f0;
-        color: #9e3028;
-      }
-
-      .status.success {
-        background: #f0f8f6;
-        color: #195c53;
-      }
-
-      .status.warning {
-        background: #fff7e6;
-        color: #855a14;
-      }
-
-      .privacy {
-        display: flex;
-        align-items: baseline;
-        gap: 8px;
-        margin-top: 16px;
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .privacy b {
-        color: var(--ink);
-      }
-
-      [hidden] {
-        display: none !important;
-      }
-
-      .targets {
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-
-      .targets legend {
-        margin-bottom: 9px;
-        padding: 0;
-        font-size: 13px;
-        font-weight: 650;
-      }
-
-      .target {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        cursor: pointer;
-      }
-
-      .target:has(input:checked) {
-        border-color: #90bdb4;
-        background: var(--soft);
-      }
-
-      .target input {
-        width: 18px;
-        height: 18px;
-        margin: 0;
-        accent-color: var(--brand);
-      }
-
-      .top-nav {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-      }
-
-      .back-link {
-        display: none;
-      }
-
-      body[data-view="docs"] #app-main {
-        display: none;
-      }
-
-      body[data-view="docs"] .back-link {
-        display: inline;
-      }
-
-      body[data-view="docs"] #docsLink {
-        display: none;
-      }
-
-      .docs {
-        max-width: 1220px;
-        margin: 0 auto;
-        padding: 32px 28px 55px;
-        scroll-margin-top: 16px;
-      }
-
-      .docs-intro {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 24px;
-      }
-
-      .docs-intro a {
-        white-space: nowrap;
-        text-decoration: none;
-      }
-
-      .docs-layout {
-        display: grid;
-        grid-template-columns: 220px minmax(0, 1fr);
-        align-items: start;
-        gap: 20px;
-      }
-
-      .docs-nav {
-        position: sticky;
-        top: 18px;
-        display: grid;
-        gap: 9px;
-        padding: 18px;
-        font-size: 13px;
-      }
-
-      .docs-nav a {
-        text-decoration: none;
-      }
-
-      .docs-nav a:hover {
-        text-decoration: underline;
-      }
-
-      .docs-content {
-        min-width: 0;
-        padding: clamp(16px, 3vw, 30px);
-      }
-
-      .docs-content section {
-        scroll-margin-top: 20px;
-      }
-
-      .docs-content section + section {
-        margin-top: 28px;
-        padding-top: 28px;
-        border-top: 1px solid var(--line);
-      }
-
-      .docs-content h2 {
-        margin: 0 0 11px;
-        font-size: 21px;
-      }
-
-      .docs-content h3 {
-        margin: 18px 0 8px;
-        font-size: 16px;
-      }
-
-      .docs-content p {
-        margin: 10px 0;
-      }
-
-      .docs-content code {
-        overflow-wrap: anywhere;
-        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-        font-size: .88em;
-      }
-
-      .docs-content p code,
-      .docs-content td code {
-        padding: 2px 4px;
-        border-radius: 4px;
-        background: #edf1f3;
-      }
-
-      .docs-content pre {
-        overflow: auto;
-        margin: 10px 0;
-        padding: 16px;
-        border-radius: 9px;
-        background: #172a35;
-        color: #e3edf2;
-        font-size: 13px;
-        line-height: 1.55;
-        white-space: pre;
-      }
-
-      .docs-content pre code {
-        overflow-wrap: normal;
-      }
-
-      .code-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 15px;
-        font-size: 13px;
-      }
-
-      .copy {
-        padding: 5px 10px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: white;
-        color: var(--brand);
-        font: inherit;
-        font-weight: 650;
-      }
-
-      .table-wrap {
-        overflow: auto;
-      }
-
-      .docs table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 13px;
-        text-align: left;
-      }
-
-      .docs th,
-      .docs td {
-        padding: 10px;
-        border-bottom: 1px solid var(--line);
-        vertical-align: top;
-      }
-
-      .docs th {
-        background: #f3f6f7;
-        font-weight: 650;
-      }
-
-      .method {
-        padding: 3px 6px;
-        border-radius: 4px;
-        background: #e8eff5;
-        color: #2d5a77;
-        font-size: 11px;
-        font-weight: 700;
-      }
-
-      .method.post {
-        background: var(--soft);
-        color: var(--brand);
-      }
-
-      .note {
-        color: var(--muted);
-        font-size: 13px;
-      }
-
-      .docs ul {
-        padding-left: 20px;
-      }
-
-      .docs li + li {
-        margin-top: 8px;
-      }
-
-      @media (max-width: 850px) {
-        .workspace {
-          grid-template-columns: 250px minmax(0, 1fr);
-        }
-
-        .previews {
-          grid-template-columns: 1fr;
-        }
-
-        .preview + .preview {
-          border-top: 1px solid var(--line);
-          border-left: 0;
-        }
-
-        .stage {
-          height: 270px;
-        }
-      }
-
-      @media (max-width: 760px) {
-        .docs {
-          padding: 25px 15px;
-        }
-
-        .docs-layout {
-          grid-template-columns: 1fr;
-        }
-
-        .docs-nav {
-          position: static;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .docs-nav strong {
-          grid-column: 1 / -1;
-        }
-
-        .docs-intro {
-          flex-wrap: wrap;
-        }
-
-        .top-nav {
-          gap: 8px;
-        }
-
-        .brand {
-          font-size: 16px;
-        }
-      }
-
-      @media (max-width: 600px) {
-        header > div {
-          padding: 0 17px;
-        }
-
-        main {
-          padding: 25px 15px;
-        }
-
-        .workspace {
-          grid-template-columns: 1fr;
-          gap: 15px;
-        }
-
-        .settings {
-          gap: 17px;
-        }
-
-        .results-head {
-          padding: 14px;
-        }
-
-        .preview {
-          padding: 12px;
-        }
-
-        .stage {
-          height: 300px;
-        }
-
-        .privacy {
-          margin-bottom: 20px;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="./workspace.css">
+    <link rel="stylesheet" href="./docs.css">
+    <script defer src="./docs.js"></script>
+    <script defer src="./zip.js"></script>
+    <script defer src="./workspace.js"></script>
   </head>
   <body data-view="app">
     <header>
@@ -821,171 +20,149 @@
         </span>
         <nav class="top-nav">
           <a class="api back-link" href="./">Image tool</a>
-          <a class="api" id="docsLink" href="#api-docs">API documentation</a>
+          <a class="api" id="docsLink" href="#api-docs">API docs</a>
         </nav>
       </div>
     </header>
 
     <main id="app-main">
-      <h1>Anonymize images</h1>
-      <p class="intro">
-        Upload a photo, choose which details to mask, and download the processed image.
-        All processing happens on your server.
-      </p>
-
-      <div class="workspace">
-        <form class="panel settings" id="settings">
-          <h2>Image settings</h2>
-
-          <div class="group">
-            <label class="drop" id="drop" for="file">
-              <input id="file" type="file" accept="image/jpeg,image/png,image/webp">
-              <span class="upload-symbol" aria-hidden="true">↑</span>
-              <strong>Choose an image</strong>
-              <span class="hint">or drag and drop here</span>
-            </label>
-            <span class="filename" id="fileInfo">JPEG, PNG or WebP · Max 15 MiB</span>
+      <section id="workspace" class="panel" aria-label="Image workspace">
+        <div class="bar">
+          <h1>Preview</h1>
+          <div id="toolbar" hidden>
+            <button id="prev" aria-label="Previous image">&lsaquo;</button>
+            <select id="images" aria-label="Preview image"></select>
+            <button id="next" aria-label="Next image">&rsaquo;</button>
           </div>
-
-          <fieldset class="group targets">
-            <legend>Detection targets</legend>
-            <label class="target"><input id="faces" type="checkbox" checked> Faces</label>
-            <label class="target"><input id="plates" type="checkbox" checked> Registration plates</label>
-            <span class="hint" id="targetHint">Choose at least one target.</span>
-          </fieldset>
-
-          <div class="group">
-            <label for="mode">Masking method</label>
-            <select id="mode">
-              <option value="blur">Gaussian blur</option>
-              <option value="pixelate">Pixelation</option>
-              <option value="solid">Solid black mask</option>
-            </select>
-            <span class="hint">Solid masks are preferable for sensitive photos.</span>
-          </div>
-
-          <div class="group">
-            <label for="resolution">Maximum output resolution</label>
-            <select id="resolution">
-              <option value="480">480p</option>
-              <option value="720">720p (HD)</option>
-              <option value="1080">1080p (Full HD)</option>
-              <option value="1440" selected>1440p (QHD)</option>
-              <option value="2160">2160p (4K)</option>
-              <option value="0">Original size</option>
-              <option value="custom">Custom</option>
-            </select>
-            <input
-              id="customResolution"
-              type="number"
-              min="1"
-              max="8192"
-              step="1"
-              value="1440"
-              aria-label="Custom maximum resolution"
-              hidden
-              disabled>
-            <span class="hint">Aspect ratio preserved. No upscaling.</span>
-          </div>
-
-          <div class="group">
-            <div class="range-title">
-              <label for="faceConfidence">Face detection confidence</label>
-              <output id="faceConfidenceValue" for="faceConfidence">70%</output>
-            </div>
-            <input id="faceConfidence" type="range" min="10" max="100" step="1" value="70">
-            <span class="hint">Lower values may detect more faces, including false positives.</span>
-          </div>
-
-          <div class="group">
-            <div class="range-title">
-              <label for="plateConfidence">Plate detection confidence</label>
-              <output id="plateConfidenceValue">50%</output>
-            </div>
-            <input id="plateConfidence" type="range" min="10" max="100" value="50">
-          </div>
-
-          <button class="primary" type="submit" id="process" disabled>Process image</button>
-        </form>
-
-        <section class="panel results" aria-labelledby="previewHeading">
-          <div class="results-head">
-            <h2 id="previewHeading">Image preview</h2>
-            <button class="secondary" id="download" type="button" disabled>↓ Download PNG</button>
-          </div>
-
-          <div class="previews">
-            <div class="preview">
-              <div class="preview-title">
-                Original
-                <span class="meta" id="originalMeta">—</span>
-              </div>
-              <div class="stage">
-                <div class="placeholder" id="originalPlaceholder">
-                  <b>No image selected</b>
-                  Choose an image to begin.
+          <label for="file" class="replace">Replace</label>
+        </div>
+        <div id="drop">
+          <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Choose images">
+          <label for="file" id="empty">
+            <svg width="162" height="112" viewBox="0 0 162 112" aria-hidden="true">
+              <rect x="26" y="13" width="116" height="84" rx="11" fill="#396277" transform="rotate(10 84 55)"/>
+              <g transform="rotate(-6 81 56)">
+                <rect x="19" y="13" width="116" height="84" rx="10" fill="#b9ede8" stroke="#fff" stroke-width="4"/>
+                <circle cx="102" cy="38" r="13" fill="#ffa36f"/>
+                <path d="M21 71L57 34L91 70L112 49L133 71V85Q133 95 124 95H30Q21 95 21 85Z" fill="#4ab7ae"/>
+                <path d="M21 81L50 62L69 74L90 57L133 84V86Q133 95 124 95H30Q21 95 21 85Z" fill="#176562"/>
+              </g>
+              <circle cx="130" cy="83" r="23" fill="#69eed0" stroke="#142838" stroke-width="4"/>
+              <path d="M130 94V73M121 82L130 73L139 82" fill="none" stroke="#142838" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <strong><span class="desktop-prompt">Drop images here</span><span class="touch-prompt">Select photos</span></strong>
+            <span>JPEG, PNG or WebP &middot; Up to <span id="limit">15 MiB</span> each</span>
+            <span class="choose">Choose images</span>
+            <small>Or paste from your clipboard</small>
+          </label>
+          <div class="stage" id="stage" hidden>
+            <div id="comparison">
+              <img id="original" alt="Original image" draggable="false">
+              <img id="processed" alt="Processed image" draggable="false" hidden>
+              <div id="overlay" hidden>
+                <span class="before">Original</span>
+                <span class="after">Processed</span>
+                <div id="divider" role="slider" tabindex="0" aria-label="Original image visible"
+                     aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                    <path d="M13 10l-6 6 6 6M19 10l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                  </svg>
                 </div>
-                <img
-                  id="original"
-                  alt="Original uploaded image"
-                  role="button"
-                  tabindex="0"
-                  aria-label="Open original image in large preview"
-                  hidden>
-              </div>
-            </div>
-
-            <div class="preview">
-              <div class="preview-title">
-                Processed
-                <span class="meta" id="processedMeta">—</span>
-              </div>
-              <div class="stage">
-                <div class="placeholder" id="processedPlaceholder">
-                  <b>Processed image</b>
-                  Your result will appear here.
-                </div>
-                <img
-                  id="processed"
-                  alt="Anonymized result"
-                  role="button"
-                  tabindex="0"
-                  aria-label="Open processed image in large preview"
-                  hidden>
               </div>
             </div>
           </div>
-
-          <div
-            class="progress"
-            id="progress"
-            role="progressbar"
-            aria-label="Image processing progress"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-            hidden>
-            <div class="progress-track">
-              <div class="progress-bar" id="progressBar"></div>
-            </div>
-            <span class="progress-time" id="progressTime">0 ms</span>
+          <button id="expand" hidden aria-label="Enlarge preview">&#x26F6;</button>
+        </div>
+        <div class="metadata">
+          <span id="fileInfo">No image selected</span>
+          <span id="originalMeta"></span><span id="processedMeta" hidden></span>
+        </div>
+        <div
+          class="progress"
+          id="progress"
+          role="progressbar"
+          aria-label="Image processing progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          hidden>
+          <div class="progress-track">
+            <div class="progress-bar" id="progressBar"></div>
           </div>
+          <span class="progress-time" id="progressTime">0 ms</span>
+        </div>
 
-          <div class="status" id="status" role="status" aria-live="polite">
-            Ready to process an image.
+        <div class="footer">
+          <div id="status" role="status">Check the result for missed faces and plates before sharing.</div>
+          <div class="downloads">
+            <button id="download" class="secondary" disabled>&darr; Download PNG</button>
+            <button id="zip" class="primary" hidden>&darr; Download all (.zip)</button>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
+      <form class="panel settings" id="settings">
+        <h2>Mask settings</h2>
+        <fieldset class="group targets">
+          <legend>Detection targets</legend>
+          <label class="target"><input id="faces" type="checkbox" checked> Faces</label>
+          <label class="target"><input id="plates" type="checkbox" checked> License plates</label>
+          <span class="hint" id="targetHint" hidden>Choose at least one target.</span>
+        </fieldset>
 
-      <p class="privacy">
-        <b>Privacy note</b>
-        <span>
-          Detection can miss small, obscured or angled faces and registration plates.
-          Always inspect the processed image before sharing.
-        </span>
-      </p>
+        <div class="group">
+          <label for="mode">Masking method</label>
+          <select id="mode">
+            <option value="blur">Gaussian blur</option>
+            <option value="pixelate">Pixelation</option>
+            <option value="solid">Solid black mask</option>
+          </select>
+          <span class="hint">Solid masks are preferable for sensitive photos.</span>
+        </div>
+
+        <div class="group">
+          <label for="resolution">Maximum output resolution</label>
+          <select id="resolution">
+            <option value="480">480p</option>
+            <option value="720">720p (HD)</option>
+            <option value="1080">1080p (Full HD)</option>
+            <option value="1440" selected>1440p (QHD)</option>
+            <option value="2160">2160p (4K)</option>
+            <option value="0">Original size</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input
+            id="customResolution"
+            type="number"
+            min="1"
+            max="8192"
+            step="1"
+            value="1440"
+            aria-label="Custom maximum resolution"
+            hidden
+            disabled>
+          <span class="hint">Aspect ratio preserved. No upscaling.</span>
+        </div>
+
+        <div class="group">
+          <div class="range-title">
+            <label for="faceConfidence">Face confidence</label>
+            <output id="faceConfidenceValue" for="faceConfidence">70%</output>
+          </div>
+          <input id="faceConfidence" type="range" min="10" max="100" step="1" value="70">
+          <span class="hint">Lower thresholds may add false positives.</span>
+        </div>
+
+        <div class="group">
+          <div class="range-title">
+            <label for="plateConfidence">Plate confidence</label>
+            <output id="plateConfidenceValue">50%</output>
+          </div>
+          <input id="plateConfidence" type="range" min="10" max="100" value="50">
+        </div>
+
+        <button class="primary" type="submit" id="process" disabled>Process image</button>
+      </form>
     </main>
-
     <section id="api-docs" class="docs" aria-labelledby="docs-title">
       <div class="docs-intro">
         <div>
@@ -1014,7 +191,8 @@
               <code>http://127.0.0.1:5088/blur</code> with one image in the <code>file</code> field.
               The server returns a PNG.
             </p>
-            <pre><code>curl -F "file=@photo.jpg" \
+            <div class="code-head">curl <button class="copy" data-copy="curlExample">Copy</button></div>
+            <pre><code id="curlExample">curl -F "file=@photo.jpg" \
   "http://127.0.0.1:5088/blur?faces=true&amp;plates=true" \
   -o anonymized.png</code></pre>
             <p>
@@ -1093,458 +271,11 @@
             class="lightbox-close"
             id="lightboxClose"
             type="button"
-            aria-label="Close preview">×</button>
+            aria-label="Close preview">&times;</button>
         </div>
-        <img class="lightbox-image" id="lightboxImage" alt="">
+        <div class="stage" id="largeStage"></div>
       </div>
     </dialog>
 
-    <script>
-      'use strict';
-
-      const $ = id => document.getElementById(id);
-
-      // Standalone HTML mode: documentation is available with no backend or network.
-      if (location.protocol === 'file:') {
-        document.querySelectorAll('.server-only').forEach(element => {
-          element.hidden = true;
-        });
-      } else {
-        $('docsLink').href = './docs';
-      }
-
-      for (const button of document.querySelectorAll('[data-copy]')) {
-        button.addEventListener('click', async () => {
-          const value = $(button.dataset.copy).innerText;
-
-          try {
-            if (navigator.clipboard && window.isSecureContext) {
-              await navigator.clipboard.writeText(value);
-            } else {
-              const area = document.createElement('textarea');
-              area.value = value;
-              area.style.position = 'fixed';
-              area.style.opacity = '0';
-              document.body.appendChild(area);
-              area.select();
-
-              const copied = document.execCommand('copy');
-              area.remove();
-              if (!copied) {
-                throw Error('Copy unavailable');
-              }
-            }
-
-            button.textContent = 'Copied';
-          } catch {
-            button.textContent = 'Select code to copy';
-          }
-
-          setTimeout(() => {
-            button.textContent = 'Copy';
-          }, 1500);
-        });
-      }
-
-      let file = null;
-      let originalUrl = null;
-      let resultUrl = null;
-      let busy = false;
-      let maxBytes = 15 * 1024 * 1024;
-      let settingsTouched = false;
-      let progressTimer = null;
-      let progressStartedAt = 0;
-
-      const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-
-      function formatDuration(ms) {
-        return ms < 1000
-          ? Math.round(ms) + ' ms'
-          : (ms / 1000).toFixed(2) + ' s';
-      }
-
-      function updateProgress() {
-        const elapsedMs = performance.now() - progressStartedAt;
-        const percent = Math.min(95, 5 + 90 * (1 - Math.exp(-elapsedMs / 8000)));
-
-        $('progressBar').style.width = percent + '%';
-        $('progressTime').textContent = formatDuration(elapsedMs);
-        $('progress').setAttribute('aria-valuenow', Math.round(percent));
-      }
-
-      function startProgress() {
-        clearProgress();
-        progressStartedAt = performance.now();
-        $('progress').hidden = false;
-        $('progressBar').style.width = '5%';
-        $('progressTime').textContent = '0 ms';
-        updateProgress();
-        progressTimer = setInterval(updateProgress, 100);
-      }
-
-      function clearProgress() {
-        if (progressTimer) {
-          clearInterval(progressTimer);
-          progressTimer = null;
-        }
-
-        $('progress').hidden = true;
-        $('progressBar').style.width = '0';
-        $('progressTime').textContent = '0 ms';
-        $('progress').setAttribute('aria-valuenow', '0');
-      }
-
-      function completeProgress(elapsedMs) {
-        if (progressTimer) {
-          clearInterval(progressTimer);
-          progressTimer = null;
-        }
-
-        $('progress').hidden = false;
-        $('progressBar').style.width = '100%';
-        $('progressTime').textContent = formatDuration(elapsedMs);
-        $('progress').setAttribute('aria-valuenow', '100');
-      }
-
-      function status(message, kind = '') {
-        $('status').textContent = message;
-        $('status').className = 'status' + (kind ? ' ' + kind : '');
-      }
-
-      function openLightbox(image, title) {
-        if (!image || image.hidden || !image.getAttribute('src')) {
-          return;
-        }
-
-        $('lightboxImage').src = image.src;
-        $('lightboxImage').alt = image.alt;
-        $('lightboxTitle').textContent = title;
-        $('lightbox').showModal();
-      }
-
-      for (const [id, title] of [['original', 'Original image'], ['processed', 'Processed image']]) {
-        const image = $(id);
-
-        image.addEventListener('click', () => openLightbox(image, title));
-        image.addEventListener('keydown', event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            openLightbox(image, title);
-          }
-        });
-      }
-
-      $('lightboxClose').addEventListener('click', () => $('lightbox').close());
-      $('lightbox').addEventListener('click', event => {
-        if (event.target === $('lightbox')) {
-          $('lightbox').close();
-        }
-      });
-      $('lightbox').addEventListener('close', () => {
-        $('lightboxImage').removeAttribute('src');
-      });
-
-      function clearResult() {
-        if (resultUrl) {
-          URL.revokeObjectURL(resultUrl);
-        }
-
-        resultUrl = null;
-        $('processed').removeAttribute('src');
-        $('processed').hidden = true;
-        $('processedPlaceholder').hidden = false;
-        $('processedMeta').textContent = '—';
-        $('download').disabled = true;
-        clearProgress();
-      }
-
-      function hasTargets() {
-        return $('faces').checked || $('plates').checked;
-      }
-
-      function updateProcess() {
-        $('process').disabled = busy || !file || !hasTargets();
-      }
-
-      for (const id of ['faces', 'plates']) {
-        $(id).addEventListener('change', () => {
-          updateProcess();
-          $('targetHint').textContent = hasTargets()
-            ? 'Choose at least one target.'
-            : 'Select faces, registration plates, or both.';
-
-          if (file) {
-            clearResult();
-            status(
-              hasTargets()
-                ? 'Targets changed. Process the image again.'
-                : 'Select at least one detection target.',
-              hasTargets() ? '' : 'warning');
-          }
-        });
-      }
-
-      function setBusy(value) {
-        busy = value;
-
-        for (const id of ['file', 'mode', 'resolution', 'faceConfidence', 'plateConfidence', 'faces', 'plates']) {
-          $(id).disabled = value;
-        }
-
-        $('customResolution').disabled = value || $('resolution').value !== 'custom';
-        updateProcess();
-        $('process').textContent = value ? 'Processing…' : 'Process image';
-      }
-
-      function selectFile(next) {
-        if (busy || !next) {
-          return;
-        }
-
-        const hasSupportedType = next.type && supportedTypes.includes(next.type);
-        const hasSupportedExtension = !next.type && /\.(jpe?g|png|webp)$/i.test(next.name);
-        if (!hasSupportedType && !hasSupportedExtension) {
-          status('Choose a JPEG, PNG or WebP image.', 'error');
-          return;
-        }
-
-        if (next.size > maxBytes) {
-          status('Image exceeds the server upload limit.', 'error');
-          return;
-        }
-
-        clearResult();
-        if (originalUrl) {
-          URL.revokeObjectURL(originalUrl);
-        }
-
-        file = next;
-        originalUrl = URL.createObjectURL(next);
-        $('originalMeta').textContent = '—';
-        $('original').src = originalUrl;
-        $('original').hidden = false;
-        $('originalPlaceholder').hidden = true;
-        $('fileInfo').textContent = next.name + ' · ' + (next.size / 1024 / 1024).toFixed(2) + ' MiB';
-
-        updateProcess();
-        status('Image selected. Choose your settings and process.');
-      }
-
-      $('original').addEventListener('load', () => {
-        $('originalMeta').textContent = $('original').naturalWidth + ' × ' + $('original').naturalHeight;
-      });
-
-      $('original').addEventListener('error', () => {
-        if (!file) {
-          return;
-        }
-
-        file = null;
-        if (originalUrl) {
-          URL.revokeObjectURL(originalUrl);
-        }
-
-        originalUrl = null;
-        $('original').hidden = true;
-        $('originalPlaceholder').hidden = false;
-        $('fileInfo').textContent = 'JPEG, PNG or WebP';
-        $('originalMeta').textContent = '—';
-        $('process').disabled = true;
-        status('This image could not be opened.', 'error');
-      });
-
-      $('file').addEventListener('change', event => {
-        selectFile(event.target.files[0]);
-        event.target.value = '';
-      });
-
-      for (const event of ['dragenter', 'dragover']) {
-        $('drop').addEventListener(event, eventObject => {
-          eventObject.preventDefault();
-          if (!busy) {
-            $('drop').classList.add('over');
-          }
-        });
-      }
-
-      for (const event of ['dragleave', 'drop']) {
-        $('drop').addEventListener(event, eventObject => {
-          eventObject.preventDefault();
-          $('drop').classList.remove('over');
-        });
-      }
-
-      $('drop').addEventListener('drop', event => {
-        selectFile(event.dataTransfer.files[0]);
-      });
-
-      document.addEventListener('dragover', event => event.preventDefault());
-      document.addEventListener('drop', event => event.preventDefault());
-
-      $('plateConfidence').addEventListener('input', () => {
-        $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
-      });
-
-      $('faceConfidence').addEventListener('input', () => {
-        $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
-      });
-
-      function updateResolution() {
-        const custom = $('resolution').value === 'custom';
-        $('customResolution').hidden = !custom;
-        $('customResolution').disabled = !custom || busy;
-      }
-
-      $('resolution').addEventListener('change', updateResolution);
-      $('settings').addEventListener('input', () => {
-        settingsTouched = true;
-      });
-
-      async function loadConfig() {
-        try {
-          const response = await fetch('./config', { cache: 'no-store' });
-          if (!response.ok) {
-            return;
-          }
-
-          const config = await response.json();
-          if (Number.isInteger(config.max_upload_bytes)) {
-            maxBytes = config.max_upload_bytes;
-          }
-
-          if (settingsTouched || busy) {
-            return;
-          }
-
-          const resolution = String(config.max_resolution);
-          const knownResolution = [...$('resolution').options]
-            .some(option => option.value === resolution);
-
-          if (knownResolution) {
-            $('resolution').value = resolution;
-          } else if (Number.isInteger(config.max_resolution) && config.max_resolution > 0) {
-            $('resolution').value = 'custom';
-            $('customResolution').value = resolution;
-          }
-
-          updateResolution();
-
-          if (typeof config.plate_confidence === 'number') {
-            $('plateConfidence').value = Math.round(config.plate_confidence * 100);
-            $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
-          }
-
-          if (typeof config.face_confidence === 'number') {
-            $('faceConfidence').value = Math.round(config.face_confidence * 100);
-            $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
-          }
-        } catch {
-          // Defaults remain usable if config is temporarily unavailable.
-        }
-      }
-
-      if (location.protocol !== 'file:' && document.body.dataset.view !== 'docs') {
-        loadConfig();
-      }
-
-      $('settings').addEventListener('submit', async event => {
-        event.preventDefault();
-        if (!file || busy || !hasTargets()) {
-          return;
-        }
-
-        const resolution = $('resolution').value === 'custom'
-          ? $('customResolution').value
-          : $('resolution').value;
-        const params = new URLSearchParams({
-          mode: $('mode').value,
-          face_confidence: String(Number($('faceConfidence').value) / 100),
-          plate_confidence: String(Number($('plateConfidence').value) / 100),
-          max_resolution: resolution,
-          faces: String($('faces').checked),
-          plates: String($('plates').checked)
-        });
-        const form = new FormData();
-        form.append('file', file);
-
-        clearResult();
-        setBusy(true);
-        status('Processing image on the server…');
-        const startedAt = performance.now();
-        startProgress();
-
-        try {
-          const response = await fetch('./blur?' + params, {
-            method: 'POST',
-            body: form
-          });
-
-          if (!response.ok) {
-            let message = 'Processing failed (HTTP ' + response.status + ').';
-
-            try {
-              const data = await response.json();
-              if (typeof data.detail === 'string') {
-                message = data.detail;
-              } else if (Array.isArray(data.detail)) {
-                message = data.detail.map(item => item.msg).join('; ');
-              }
-            } catch {
-              // Keep the generic HTTP error if the response isn't JSON.
-            }
-
-            throw new Error(message);
-          }
-
-          const blob = await response.blob();
-          if (blob.type !== 'image/png') {
-            throw new Error('The server did not return a PNG image.');
-          }
-
-          resultUrl = URL.createObjectURL(blob);
-          $('processed').src = resultUrl;
-          await $('processed').decode();
-          $('processed').hidden = false;
-          $('processedPlaceholder').hidden = true;
-          $('processedMeta').textContent = $('processed').naturalWidth + ' × ' + $('processed').naturalHeight;
-          $('download').disabled = false;
-
-          const counts = [];
-          if ($('faces').checked) {
-            counts.push([Number(response.headers.get('X-Faces-Detected')), 'face']);
-          }
-          if ($('plates').checked) {
-            counts.push([Number(response.headers.get('X-Plates-Detected')), 'registration plate']);
-          }
-
-          const message = counts
-            .map(([count, label]) => count + ' ' + label + (count === 1 ? '' : 's'))
-            .join(' · ');
-          const elapsedMs = performance.now() - startedAt;
-          const elapsedTime = formatDuration(elapsedMs);
-          completeProgress(elapsedMs);
-
-          status(
-            message + ' masked. Completed in ' + elapsedTime + '. Review the result before sharing.',
-            counts.some(([count]) => count === 0) ? 'warning' : 'success');
-        } catch (error) {
-          clearResult();
-          status(error.message || 'Unable to connect to the server.', 'error');
-        } finally {
-          setBusy(false);
-        }
-      });
-
-      $('download').addEventListener('click', () => {
-        if (!resultUrl || !file) {
-          return;
-        }
-
-        const link = document.createElement('a');
-        link.href = resultUrl;
-        link.download = file.name.replace(/\.[^.]+$/, '') + '-blurred.png';
-        link.click();
-      });
-    </script>
   </body>
 </html>

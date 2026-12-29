@@ -46,8 +46,13 @@ def server(app_dir):
         log = open(pathlib.Path(temp) / 'server.log', 'w+')
         proc = None
         try:
-            # First start must generate settings using --skip. Use a private ephemeral port on restart.
-            proc = subprocess.Popen([str(exe), '--server', '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+            # Exercise unattended setup independently of any existing deployment settings.
+            (root / 'settings.json').unlink(missing_ok=True)
+            invalid = subprocess.run([str(exe), '--unknown'], cwd=root, stdin=subprocess.DEVNULL,
+                                     capture_output=True, timeout=30)
+            assert invalid.returncode == 2 and b'--server' in invalid.stderr
+            assert not (root / 'settings.json').exists()
+            proc = subprocess.Popen([str(exe), '--server'], cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 30
             while not (root / 'settings.json').exists():
                 if proc.poll() is not None or time.monotonic() > deadline:
@@ -73,6 +78,9 @@ def server(app_dir):
                 settings['Https'] = https
                 if https:
                     cert = pathlib.Path(temp) / 'test-cert.pfx'
+                    # Allow an ephemeral test PFX on machines with a read-only certificate store.
+                    if os.environ.get('IMAGEANONYMIZER_TEST_PFX'):
+                        shutil.copyfile(os.environ['IMAGEANONYMIZER_TEST_PFX'], cert)
                     if not cert.exists():
                         subprocess.run(
                             ['dotnet', 'dev-certs', 'https', '--export-path', str(cert), '--password', 'test'],
@@ -85,7 +93,7 @@ def server(app_dir):
                     settings.pop('CertificatePassword', None)
                     context = None
                 (root / 'settings.json').write_text(json.dumps(settings))
-                proc = subprocess.Popen([str(exe), '--server', '--skip'], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+                proc = subprocess.Popen([str(exe), '--server'], cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
                 base = f'{"https" if https else "http"}://127.0.0.1:{settings["Port"]}'
                 deadline = time.monotonic() + 360
                 while True:

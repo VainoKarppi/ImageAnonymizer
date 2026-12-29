@@ -1,0 +1,471 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+
+let items = [];
+let selected = 0;
+let busy = false;
+let completed = 0;
+let batchVersion = 0;
+let maxBytes = 15 * 1024 * 1024;
+let settingsTouched = false;
+let progressTimer = null;
+let progressStartedAt = 0;
+
+const divider = $('divider');
+function split(percent) {
+  const value = Math.max(0, Math.min(100, percent));
+  $('comparison').style.setProperty('--split', value + '%');
+  divider.setAttribute('aria-valuenow', Math.round(value));
+  divider.setAttribute('aria-valuetext', Math.round(value) + '% original');
+  const width = $('comparison').clientWidth;
+  document.querySelector('.before').hidden = width * value / 100 < 100;
+  document.querySelector('.after').hidden = width * (100 - value) / 100 < 120;
+}
+
+divider.onpointerdown = event => {
+  if (event.isPrimary && event.button === 0) divider.setPointerCapture(event.pointerId);
+};
+divider.onpointermove = event => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  const rect = $('comparison').getBoundingClientRect();
+  split(100 * (event.clientX - rect.left) / rect.width);
+};
+divider.onkeydown = event => {
+  const value = Number(divider.getAttribute('aria-valuenow'));
+  const keys = { ArrowLeft: value - 2, ArrowRight: value + 2, Home: 0, End: 100 };
+  if (Object.hasOwn(keys, event.key)) {
+    event.preventDefault();
+    split(keys[event.key]);
+  }
+};
+
+function enlarge() {
+  $('largeStage').append($('comparison'));
+  $('lightboxTitle').textContent = items[selected].file.name;
+  $('lightbox').showModal();
+}
+$('expand').onclick = enlarge;
+$('stage').onclick = event => {
+  if (!divider.contains(event.target) && !$('expand').hidden) enlarge();
+};
+$('lightboxClose').onclick = () => $('lightbox').close();
+$('lightbox').onclick = event => {
+  if (event.target === $('lightbox')) $('lightbox').close();
+};
+$('lightbox').onclose = () => $('stage').append($('comparison'));
+
+const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+function formatDuration(ms) {
+  return ms < 1000
+    ? Math.round(ms) + ' ms'
+    : (ms / 1000).toFixed(2) + ' s';
+}
+
+function updateProgress() {
+  const elapsedMs = performance.now() - progressStartedAt;
+  const percent = items.length > 1
+    ? 100 * completed / items.length
+    : Math.min(95, 5 + 90 * (1 - Math.exp(-elapsedMs / 8000)));
+
+  $('progressBar').style.width = percent + '%';
+  $('progressTime').textContent = formatDuration(elapsedMs);
+  $('progress').setAttribute('aria-valuenow', Math.round(percent));
+}
+
+function startProgress() {
+  clearProgress();
+  progressStartedAt = performance.now();
+  $('progress').hidden = false;
+  $('progressBar').style.width = '5%';
+  $('progressTime').textContent = '0 ms';
+  updateProgress();
+  progressTimer = setInterval(updateProgress, 100);
+}
+
+function clearProgress() {
+  if (progressTimer) {
+    clearInterval(progressTimer);
+    progressTimer = null;
+  }
+
+  $('progress').hidden = true;
+  $('progressBar').style.width = '0';
+  $('progressTime').textContent = '0 ms';
+  $('progress').setAttribute('aria-valuenow', '0');
+}
+
+function completeProgress(elapsedMs) {
+  if (progressTimer) {
+    clearInterval(progressTimer);
+    progressTimer = null;
+  }
+
+  $('progress').hidden = false;
+  $('progressBar').style.width = '100%';
+  $('progressTime').textContent = formatDuration(elapsedMs);
+  $('progress').setAttribute('aria-valuenow', '100');
+}
+
+function status(message, kind = '') {
+  $('status').textContent = message;
+  $('status').className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function hasTargets() {
+  return $('faces').checked || $('plates').checked;
+}
+
+function updateProcess() {
+  $('targetHint').hidden = hasTargets();
+  $('process').disabled = busy || !items.length || !hasTargets();
+  $('process').textContent = busy ? 'Processing…'
+    : items.length > 1 ? 'Process ' + items.length + ' images' : 'Process image';
+}
+
+function setBusy(value) {
+  busy = value;
+  for (const id of ['file', 'mode', 'resolution', 'faceConfidence', 'plateConfidence', 'faces', 'plates']) {
+    $(id).disabled = value;
+  }
+  updateResolution();
+  updateProcess();
+}
+
+function clearResults() {
+  batchVersion++;
+  for (const item of items) {
+    if (item.result) URL.revokeObjectURL(item.result.url);
+    item.result = null;
+    item.error = '';
+    item.option.text = item.label;
+  }
+  completed = 0;
+  $('zip').hidden = true;
+  clearProgress();
+}
+
+function renderResult() {
+  const { result } = items[selected];
+  $('download').disabled = !result;
+  $('processed').hidden = $('overlay').hidden = $('processedMeta').hidden = true;
+  $('processed').removeAttribute('src');
+  if (result) {
+    $('processed').src = result.url;
+    $('processed').hidden = $('overlay').hidden = $('processedMeta').hidden = false;
+    $('processedMeta').textContent = '→ ' + result.size;
+    split(50);
+  }
+  renderStatus();
+}
+
+function renderStatus() {
+  const { result, error } = items[selected];
+  if (busy) {
+    status('Processing ' + Math.min(completed + 1, items.length) + ' of ' + items.length + '…');
+  } else if (completed) {
+    const failed = items.filter(item => item.error).length;
+    const prefix = items.length > 1 ? (completed - failed) + ' of ' + items.length + ' ready. ' : '';
+    status(prefix + (error || result.message + ' masked. Review before sharing.'),
+      error ? 'error' : failed || result.warning ? 'warning' : 'success');
+  }
+}
+
+function preview(index) {
+  selected = index;
+  const { file, url } = items[index];
+  $('images').selectedIndex = index;
+  $('prev').disabled = index === 0;
+  $('next').disabled = index === items.length - 1;
+  $('toolbar').hidden = items.length === 1;
+  $('empty').hidden = true;
+  $('stage').hidden = $('expand').hidden = true;
+  $('originalMeta').textContent = '';
+  $('fileInfo').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(2) + ' MiB';
+  $('original').src = url;
+  renderResult();
+}
+
+$('original').onload = () => {
+  const { naturalWidth, naturalHeight } = $('original');
+  $('comparison').style.setProperty('--ratio', naturalWidth / naturalHeight);
+  $('originalMeta').textContent = naturalWidth + ' × ' + naturalHeight;
+  $('stage').hidden = $('expand').hidden = false;
+  if (items[selected].result) split(50);
+};
+$('original').onerror = () => {
+  $('fileInfo').textContent = items[selected].file.name + ' · Preview unavailable';
+};
+$('prev').onclick = () => preview(selected - 1);
+$('next').onclick = () => preview(selected + 1);
+$('images').onchange = () => preview($('images').selectedIndex);
+
+function selectFiles(files) {
+  if (busy || $('lightbox').open || !files.length) return;
+  const valid = Array.from(files).filter(file => file.size <= maxBytes &&
+    (file.type ? supportedTypes.includes(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name)));
+  const skipped = files.length - valid.length;
+  const warning = skipped + ' skipped. Choose JPEG, PNG or WebP up to ' + $('limit').textContent + ' each.';
+  if (!valid.length) return status(warning, 'error');
+
+  clearResults();
+  for (const item of items) URL.revokeObjectURL(item.url);
+  $('images').replaceChildren();
+  items = valid.map((file, index) => {
+    const label = (index + 1) + ' / ' + valid.length + ' · ' + file.name;
+    const option = new Option(label);
+    $('images').add(option);
+    return { file, label, option, url: URL.createObjectURL(file) };
+  });
+  preview(0);
+  updateProcess();
+  status(skipped ? warning : 'Choose settings and process your selection.', skipped ? 'warning' : '');
+}
+
+document.addEventListener('paste', event => selectFiles(event.clipboardData.files));
+$('file').addEventListener('change', event => {
+  selectFiles(event.target.files);
+  event.target.value = '';
+});
+
+for (const event of ['dragenter', 'dragover']) {
+  $('drop').addEventListener(event, eventObject => {
+    eventObject.preventDefault();
+    if (!busy) {
+      $('drop').classList.add('over');
+    }
+  });
+}
+
+for (const event of ['dragleave', 'drop']) {
+  $('drop').addEventListener(event, eventObject => {
+    eventObject.preventDefault();
+    $('drop').classList.remove('over');
+  });
+}
+
+$('drop').addEventListener('drop', event => {
+  selectFiles(event.dataTransfer.files);
+});
+
+document.addEventListener('dragover', event => event.preventDefault());
+document.addEventListener('drop', event => event.preventDefault());
+
+$('plateConfidence').addEventListener('input', () => {
+  $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
+});
+
+$('faceConfidence').addEventListener('input', () => {
+  $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
+});
+
+function updateResolution() {
+  const custom = $('resolution').value === 'custom';
+  $('customResolution').hidden = !custom;
+  $('customResolution').disabled = !custom || busy;
+}
+
+$('resolution').addEventListener('change', updateResolution);
+$('settings').addEventListener('input', () => {
+  settingsTouched = true;
+  updateProcess();
+  if (completed) {
+    clearResults();
+    renderResult();
+    status('Settings changed. Process again to update the preview.');
+  }
+});
+
+async function loadConfig() {
+  try {
+    const response = await fetch('./config', { cache: 'no-store' });
+    if (!response.ok) {
+      return;
+    }
+
+    const config = await response.json();
+    if (Number.isInteger(config.max_upload_bytes)) {
+      maxBytes = config.max_upload_bytes;
+      $('limit').textContent = maxBytes / 1048576 + ' MiB';
+    }
+
+    if (settingsTouched || busy) {
+      return;
+    }
+
+    const resolution = String(config.max_resolution);
+    const knownResolution = [...$('resolution').options]
+      .some(option => option.value === resolution);
+
+    if (knownResolution) {
+      $('resolution').value = resolution;
+    } else if (Number.isInteger(config.max_resolution) && config.max_resolution > 0) {
+      $('resolution').value = 'custom';
+      $('customResolution').value = resolution;
+    }
+
+    for (const id of ['faces', 'plates']) {
+      if (typeof config[id] === 'boolean') $(id).checked = config[id];
+    }
+    updateProcess();
+    updateResolution();
+
+    if (typeof config.plate_confidence === 'number') {
+      $('plateConfidence').value = Math.round(config.plate_confidence * 100);
+      $('plateConfidenceValue').textContent = $('plateConfidence').value + '%';
+    }
+
+    if (typeof config.face_confidence === 'number') {
+      $('faceConfidence').value = Math.round(config.face_confidence * 100);
+      $('faceConfidenceValue').textContent = $('faceConfidence').value + '%';
+    }
+  } catch {
+    // Defaults remain usable if config is temporarily unavailable.
+  }
+}
+
+if (location.protocol !== 'file:' && document.body.dataset.view !== 'docs') {
+  loadConfig();
+}
+
+$('settings').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!items.length || busy || !hasTargets()) {
+    return;
+  }
+
+  const resolution = $('resolution').value === 'custom'
+    ? $('customResolution').value
+    : $('resolution').value;
+  const params = new URLSearchParams({
+    mode: $('mode').value,
+    face_confidence: String(Number($('faceConfidence').value) / 100),
+    plate_confidence: String(Number($('plateConfidence').value) / 100),
+    max_resolution: resolution,
+    faces: String($('faces').checked),
+    plates: String($('plates').checked)
+  });
+
+  clearResults();
+  setBusy(true);
+  renderResult();
+  if (matchMedia('(max-width: 760px)').matches) {
+    $('workspace').scrollIntoView({block: 'start'});
+  }
+  startProgress();
+  for (const item of items) {
+    try {
+      item.result = await processImage(item.file, params);
+      item.option.text = '✓ ' + item.label;
+    } catch (error) {
+      item.error = error.message || 'Unable to connect to the server.';
+      item.option.text = 'Failed · ' + item.label;
+    }
+    completed++;
+    if (item === items[selected]) renderResult();
+    else status('Processed ' + completed + ' of ' + items.length + '…');
+  }
+  completeProgress(performance.now() - progressStartedAt);
+  setBusy(false);
+  const ready = items.filter(item => item.result).length;
+  $('zip').hidden = items.length < 2 || !ready;
+  $('zip').textContent = ready === items.length ? '↓ Download all (.zip)' : '↓ Download ' + ready + ' ready (.zip)';
+  renderStatus();
+});
+
+async function processImage(file, params) {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await fetch('./blur?' + params, {
+    method: 'POST',
+    body: form
+  });
+
+  if (!response.ok) {
+    let message = 'Processing failed (HTTP ' + response.status + ').';
+
+    try {
+      const data = await response.json();
+      if (typeof data.detail === 'string') {
+        message = data.detail;
+      } else if (Array.isArray(data.detail)) {
+        message = data.detail.map(item => item.msg).join('; ');
+      }
+    } catch {
+      // Keep the generic HTTP error if the response isn't JSON.
+    }
+
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+  if (blob.type !== 'image/png') {
+    throw new Error('The server did not return a PNG image.');
+  }
+
+  const image = new Image();
+  image.src = URL.createObjectURL(blob);
+  try {
+    await image.decode();
+  } catch (error) {
+    URL.revokeObjectURL(image.src);
+    throw error;
+  }
+  const counts = [];
+  if ($('faces').checked) {
+    counts.push([Number(response.headers.get('X-Faces-Detected')), 'face']);
+  }
+  if ($('plates').checked) {
+    counts.push([Number(response.headers.get('X-Plates-Detected')), 'registration plate']);
+  }
+
+  const message = counts
+    .map(([count, label]) => count + ' ' + label + (count === 1 ? '' : 's'))
+    .join(' · ');
+  return {
+    blob, url: image.src, message,
+    size: image.naturalWidth + ' × ' + image.naturalHeight,
+    warning: counts.some(([count]) => count === 0)
+  };
+}
+
+function download(url, name) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+}
+
+function outputName(file) {
+  const stem = file.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+  return (stem || 'image') + '-blurred.png';
+}
+
+$('download').onclick = () => {
+  const { file, result } = items[selected];
+  if (result) download(result.url, outputName(file));
+};
+
+$('zip').onclick = async () => {
+  const version = batchVersion;
+  const entries = items.flatMap(({ file, result }, index) => result
+    ? [{ name: (index + 1) + '-' + outputName(file), blob: result.blob }]
+    : []);
+  const button = $('zip');
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Preparing ZIP…';
+  try {
+    const archive = await createZip(entries);
+    if (version !== batchVersion) return;
+    const url = URL.createObjectURL(archive);
+    download(url, 'anonymized-images.zip');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (error) {
+    if (version === batchVersion) status(error.message, 'error');
+  } finally {
+    button.disabled = false;
+    if (version === batchVersion) button.textContent = label;
+  }
+};

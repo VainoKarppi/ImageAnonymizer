@@ -6,13 +6,11 @@
     Publishes the app as a self-contained, single-file offline bundle into
     dist/<rid>. The release contains one executable, both ONNX models in a
     models/ folder, a checksum-verified models.json that never downloads, and a
-    default settings.json so it runs without the setup wizard.
+    default settings.json for optional server use.
 
     Launch modes of the published executable:
-      (no arguments)  open the native desktop window
-      --web           start the server and open the default browser
-      --server        start the server only (also implied by --skip)
-      --skip          skip the first-run settings wizard
+      (no arguments)  open the local desktop window
+      --server        configure and serve the web interface and API from the console
 
 .PARAMETER Runtime
     Runtime identifiers to build. Defaults to all supported targets.

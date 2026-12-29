@@ -1,0 +1,47 @@
+'use strict';
+
+// Standalone HTML mode: documentation is available with no backend or network.
+if (location.protocol === 'file:') {
+  document.querySelector('.back-link').href = './index.html';
+  const syncView = () => document.body.dataset.view = location.hash ? 'docs' : 'app';
+  window.addEventListener('hashchange', syncView);
+  syncView();
+  document.querySelectorAll('.server-only').forEach(element => {
+    element.hidden = true;
+  });
+} else {
+  document.getElementById('docsLink').href = './docs';
+}
+
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    const value = document.getElementById(button.dataset.copy).innerText;
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+
+        const copied = document.execCommand('copy');
+        area.remove();
+        if (!copied) {
+          throw Error('Copy unavailable');
+        }
+      }
+
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Select code to copy';
+    }
+
+    setTimeout(() => {
+      button.textContent = 'Copy';
+    }, 1500);
+  });
+}
