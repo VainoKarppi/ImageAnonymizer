@@ -53,7 +53,7 @@ function Copy-ReleaseDocs {
     $licensesDirectory = Join-Path $Stage 'licenses'
     New-Item -ItemType Directory -Force -Path $docsDirectory, $licensesDirectory | Out-Null
 
-    foreach ($name in @('README.md', 'THIRD-PARTY.md', 'SECURITY.md')) {
+    foreach ($name in @('README.md', 'DEVELOPERS.md', 'THIRD-PARTY.md', 'SECURITY.md', 'SECURITY-UPDATES.md')) {
         Copy-Item -LiteralPath (Join-Path $Root $name) -Destination $docsDirectory -Force
     }
 
@@ -171,9 +171,15 @@ function Write-BundledModelsConfig {
     # Release config points at bundled files only; a missing file fails instead of downloading.
     $config = Get-Content -LiteralPath (Join-Path $Root 'models.json') -Raw | ConvertFrom-Json
     $config.path = 'models/'
+    $checksums = @()
     foreach ($model in @($config.face) + @($config.plate)) {
-        if ($model) { $model.url = $null }
+        if ($model) {
+            $model.url = $null
+            $checksums += "$($model.sha256)  models/$($model.file)"
+        }
     }
+    [System.IO.File]::WriteAllText((Join-Path $Stage 'models.sha256'),
+        ($checksums -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
 
     [System.IO.File]::WriteAllText(
         (Join-Path $Stage 'models.json'),
@@ -352,14 +358,19 @@ foreach ($rid in $Runtime) {
     $stage = Join-Path $repoRoot "dist/$rid.staging"
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 
-    dotnet publish $project `
+    # Explicit audit sources make a missing vulnerability feed a detectable error.
+    $restoreOptions = @()
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        $restoreOptions += "-p:RestoreConfigFile=$(Join-Path $PSScriptRoot 'NuGet.Release.Config')"
+    }
+    dotnet publish $project @restoreOptions `
         -c Release `
         -r $rid `
         --self-contained true `
         -p:Version=$Version `
         -p:NuGetAudit=true `
         -p:NuGetAuditMode=all `
-        '-p:WarningsAsErrors=NU1903%3BNU1904' `
+        '-p:WarningsAsErrors=NU1900%3BNU1902%3BNU1903%3BNU1904%3BNU1905' `
         -p:UseAppHost=true `
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `

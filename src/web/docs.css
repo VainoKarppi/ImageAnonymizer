@@ -48,6 +48,7 @@ body[data-view="docs"] #docsLink {
 }
 
 .docs-nav {
+  overflow-wrap: anywhere;
   position: sticky;
   top: 18px;
   display: grid;
@@ -65,6 +66,7 @@ body[data-view="docs"] #docsLink {
 }
 
 .docs-content {
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: clamp(16px, 3vw, 30px);
 }

@@ -12,6 +12,61 @@ def png(width, height):
             + chunk(b'IEND', b''))
 
 
+def _pattern(width, height):
+    out = bytearray()
+    for y in range(height):
+        for x in range(width):
+            out += bytes(((x * 4) % 256, (y * 5) % 256, ((x + y) * 3) % 256))
+    return bytes(out)
+
+
+def bmp(width, height):
+    pixels = _pattern(width, height)
+    row = width * 3
+    pad = (-row) % 4
+    data = bytearray()
+    for y in range(height - 1, -1, -1):
+        for x in range(width):
+            r, g, b = pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]
+            data += bytes((b, g, r))
+        data += b'\0' * pad
+    header = b'BM' + struct.pack('<IHHI', 54 + len(data), 0, 0, 54)
+    dib = struct.pack('<IiiHHIIiiII', 40, width, height, 1, 24, 0, len(data), 2835, 2835, 0, 0)
+    return header + dib + data
+
+
+def tiff(width, height):
+    pixels = _pattern(width, height)
+    tags = [
+        (256, 4, 1, width), (257, 4, 1, height), (258, 3, 3, None), (259, 3, 1, 1),
+        (262, 3, 1, 2), (273, 4, 1, 0), (277, 3, 1, 3), (278, 4, 1, height),
+        (279, 4, 1, len(pixels)), (284, 3, 1, 1),
+    ]
+    bits_offset = 8 + (2 + len(tags) * 12 + 4)
+    strip_offset = bits_offset + 6
+    ifd = bytearray(struct.pack('<H', len(tags)))
+    for tag, kind, count, value in tags:
+        if tag == 258:
+            ifd += struct.pack('<HHII', tag, kind, count, bits_offset)
+        elif tag == 273:
+            ifd += struct.pack('<HHII', tag, kind, count, strip_offset)
+        elif kind == 3:
+            ifd += struct.pack('<HHIHH', tag, kind, count, value, 0)
+        else:
+            ifd += struct.pack('<HHII', tag, kind, count, value)
+    ifd += struct.pack('<I', 0)
+    return b'II' + struct.pack('<HI', 42, 8) + bytes(ifd) + struct.pack('<HHH', 8, 8, 8) + pixels
+
+
+def pdf(width, height):
+    compressed = zlib.compress(_pattern(width, height))
+    return (b'%PDF-1.4\n'
+            b'1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'
+            + (f'4 0 obj\n<< /Type /XObject /Subtype /Image /Width {width} /Height {height} '
+               f'/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(compressed)} >>\nstream\n').encode()
+            + compressed + b'\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n')
+
+
 def post_image(base, image_bytes, filename, query, content_type='image/png', context=None):
     return post_multipart(base + '/blur?' + query,
                           [('file', image_bytes, filename, content_type)], context=context)

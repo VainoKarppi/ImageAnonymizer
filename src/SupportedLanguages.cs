@@ -2,7 +2,7 @@ using System.Text.Json;
 
 static class SupportedLanguages
 {
-    static readonly string[] FallbackCodes = ["en", "fi", "de", "fr", "sv"];
+    static readonly string[] FallbackCodes = ["en", "fi", "de", "fr", "sv", "es"];
 
     static string[] codes = FallbackCodes;
 

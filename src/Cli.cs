@@ -5,14 +5,16 @@ sealed class CliOptions
 {
     static readonly HashSet<string> BoolOptions = new(StringComparer.Ordinal)
     {
-        "--auto-process", "--auto-download", "--https", "--faces", "--plates"
+        "--auto-process", "--auto-download", "--https", "--faces", "--plates",
+        "--enable-output-format-selection"
     };
 
     static readonly HashSet<string> ValueOptions = new(StringComparer.Ordinal)
     {
         "--address", "--port", "--default-language", "--auto-process", "--auto-download",
         "--https", "--certificate-path", "--certificate-key-path", "--certificate-password",
-        "--max-resolution", "--max-upload-mib", "--face-confidence", "--plate-confidence",
+        "--max-resolution", "--enable-output-format-selection", "--output-format",
+        "--max-upload-mib", "--face-confidence", "--plate-confidence",
         "--faces", "--plates", "--max-parallel-jobs", "--job-retention-minutes"
     };
 
@@ -21,6 +23,8 @@ sealed class CliOptions
     public bool Server { get; private set; }
     public bool DesktopChild { get; private set; }
     public bool SkipSetup { get; private set; }
+    public bool LogToFile { get; private set; }
+    public string? LogFilePath { get; private set; }
     public string? Input { get; private set; }
     public string? Output { get; private set; }
     public string? Mode { get; private set; }
@@ -38,16 +42,18 @@ sealed class CliOptions
           --help                     Show this help.
           --verbose                  Print debug messages and full error details.
           --skip-setup               Skip first-run prompts and use default settings.
+          --log-file [path]          Also write logs to a file (default ImageAnonymizer.log
+                                     next to the executable, capped at 2 MiB).
 
         Batch conversion (exit codes: 0 success, 1 processing/input error, 2 invalid arguments):
           --input <path>             Image file or folder to convert (requires --output)
-          --output <path>            Output PNG file, or folder for batch conversion
+          --output <path>            Output file (png, jpeg, webp), or folder for batch conversion
           --mode <blur|pixelate|solid>  Masking method for batch conversion (default blur)
 
         Settings overrides (apply to this run only, instead of settings.json):
           --address <ip>             Bind address (default 127.0.0.1)
           --port <1-65535>           Server port (default 5088)
-          --default-language <lang>  en, fi, de, fr, sv or automatic (default en)
+          --default-language <lang>  en, fi, de, fr, sv, es or automatic (default en)
           --auto-process <bool>      Process images on upload (default true)
           --auto-download <bool>     Download results automatically (default false)
           --https <bool>             Enable HTTPS (default false)
@@ -55,6 +61,8 @@ sealed class CliOptions
           --certificate-key-path <path>  Separate PEM key, if needed
           --certificate-password <password>  PFX/P12 password, if needed
           --max-resolution <0-8192>  Maximum output resolution, 0 = original (default 1440)
+          --enable-output-format-selection <bool>  Allow choosing output format in UI/API (default false)
+          --output-format <png|jpeg|webp>  Default output format (default png)
           --max-upload-mib <1-100>   Maximum upload size in MiB (default 15)
           --face-confidence <0.1-1>  Face confidence threshold (default 0.7)
           --plate-confidence <0.1-1> Plate confidence threshold (default 0.5)
@@ -108,6 +116,19 @@ sealed class CliOptions
             {
                 name = arg[..equals];
                 value = arg[(equals + 1)..];
+            }
+
+            if (name == "--log-file")
+            {
+                if (value is null)
+                {
+                    value = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)
+                        ? args[++i]
+                        : "";
+                }
+                options.LogToFile = true;
+                options.LogFilePath = string.IsNullOrWhiteSpace(value) ? null : value;
+                continue;
             }
 
             if (name is "--input" or "--output" or "--mode")
@@ -233,6 +254,14 @@ sealed class CliOptions
                     break;
                 case "--max-resolution":
                     settings.MaxResolution = ParseInt(name, value, 0, 8192);
+                    break;
+                case "--enable-output-format-selection":
+                    settings.EnableOutputFormatSelection = ParseBool(name, value);
+                    break;
+                case "--output-format":
+                    if (!Settings.IsSupportedOutputFormat(value))
+                        throw new ArgumentException($"Invalid value for {name}: {value}");
+                    settings.OutputFormat = value.Trim().ToLowerInvariant();
                     break;
                 case "--max-upload-mib":
                     settings.MaxUploadMiB = ParseInt(name, value, 1, 100);

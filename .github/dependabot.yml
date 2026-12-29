@@ -1,13 +1,28 @@
 version: 2
 updates:
   - package-ecosystem: nuget
-    directory: /
+    directory: /src
     schedule:
-      interval: daily
+      interval: cron
+      cronjob: '17 4 * * *'
+      timezone: Europe/Helsinki
+    cooldown:
+      default-days: 7
+      semver-patch-days: 3
+    allow:
+      - dependency-type: all
     groups:
+      nuget-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
       nuget-compatible:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: '47 4 * * *'
+      timezone: Europe/Helsinki
+    groups:
+      actions-compatible:
+        update-types: [minor, patch]

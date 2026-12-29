@@ -23,12 +23,14 @@ with tempfile.TemporaryDirectory() as temp:
 
     single = pathlib.Path(temp) / 'single.png'
     result = run('--input', str(inputs / 'a.png'), '--output', str(single), '--faces', 'true',
-                 '--plates', 'false', '--max-resolution', '120', '--mode', 'solid')
+                 '--plates', 'false', '--max-resolution', '120', '--mode', 'solid', '--log-file')
     assert result.returncode == 0, result.stderr
     data = single.read_bytes()
     assert data[:8] == b'\x89PNG\r\n\x1a\n'
     width, height = struct.unpack('!II', data[16:24])
     assert width == 213 and height == 120
+    log = root / 'ImageAnonymizer.log'
+    assert log.exists() and 'Wrote' in log.read_text(encoding='utf-8'), log.read_text(encoding='utf-8') if log.exists() else 'missing log'
 
     output_dir = pathlib.Path(temp) / 'masked'
     result = run('--input', str(inputs), '--output', str(output_dir), '--faces', 'true',

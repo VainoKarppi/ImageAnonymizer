@@ -1,56 +1,109 @@
 name: CI
 on:
   pull_request:
-  push:
-    branches: [main]
+  merge_group:
+  workflow_dispatch:
+  # Release calls this same matrix for main pushes and release retries.
   workflow_call:
+    inputs:
+      toolchain:
+        description: Expected SDK and framework versions from Microsoft
+        type: string
+        default: '{}'
+      version:
+        description: Release tag to package, or empty for verification only
+        type: string
+        default: ''
 permissions:
   contents: read
+
 jobs:
   verify:
     name: Verify (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, rid: linux-x64}
-          - {os: ubuntu-24.04-arm, rid: linux-arm64}
-          - {os: windows-2025, rid: win-x64}
-    runs-on: ${{ matrix.os }}
+          - {os: ubuntu-24.04, rid: linux-x64, test: true}
+          - {os: ubuntu-24.04-arm, rid: linux-arm64, test: true}
+          - {os: windows-2025, rid: win-x64, test: true}
+          - {os: ubuntu-24.04, rid: win-arm64, test: false}
+          - {os: ubuntu-24.04, rid: osx-arm64, test: false}
+          - {os: ubuntu-24.04, rid: osx-x64, test: false}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: '11.0.x'
-      - uses: actions/setup-python@v7
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          python-version: '3.12'
-      - name: Restore and audit
-        run: dotnet restore src/ImageAnonymizer.csproj -r ${{ matrix.rid }} -p:NuGetAudit=true -p:NuGetAuditMode=all '-p:WarningsAsErrors=NU1903%3BNU1904'
-      - name: Publish
-        shell: pwsh
-        run: ./scripts/Publish.App.ps1 -Runtime ${{ matrix.rid }}
-      - name: Integration tests
+          dotnet-version: ${{ fromJSON(inputs.toolchain || '{}').sdk || '11.0.x' }}
+          check-latest: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: models-${{ runner.os }}-${{ hashFiles('src/models.json') }}
+      - name: Validate release tools
+        if: matrix.rid == 'linux-x64'
         run: |
-          python tests/smoke.py dist/${{ matrix.rid }}
-          python tests/examples.py dist/${{ matrix.rid }}
-          python tests/cli.py dist/${{ matrix.rid }}
-  cross-publish:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+          bash -n deploy/install-service.sh
+          python tests/release.py
+      - name: Check Windows installer syntax
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/install-service.ps1), [ref]$null, [ref]$errors)
+          if ($errors) { throw $errors }
+      # Publish.App.ps1 audits direct and transitive packages during restore.
+      - name: Publish and audit
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version || 'v1.0.0' }}
+        run: ./scripts/Publish.App.ps1 -Runtime ${{ matrix.rid }} -Version $env:VERSION.TrimStart('v')
+      - name: Smoke and HTTPS
+        if: matrix.test
+        run: python tests/smoke.py dist/${{ matrix.rid }}
+      - name: Example inference
+        if: matrix.test
+        run: python tests/examples.py dist/${{ matrix.rid }}
+      - name: CLI
+        if: matrix.test
+        run: python tests/cli.py dist/${{ matrix.rid }}
+      - if: matrix.rid == 'linux-x64'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          dotnet-version: '11.0.x'
-      - shell: pwsh
-        run: ./scripts/Publish.App.ps1
+          node-version: '26'
+          check-latest: true
+      - name: Browser ZIP interoperability
+        if: matrix.rid == 'linux-x64'
+        run: python tests/zip.py
+      - name: Verify runtime and build both archive variants
+        env:
+          VERSION: ${{ inputs.version || 'v1.0.0' }}
+          TOOLCHAIN: ${{ inputs.toolchain || '{}' }}
+        run: python scripts/release.py package ${{ matrix.rid }}
+      - if: inputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.rid }}
+          path: assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   required:
     name: Required checks
     if: always()
-    needs: [verify, cross-publish]
+    needs: verify
     runs-on: ubuntu-24.04
     steps:
       - env:
           VERIFY: ${{ needs.verify.result }}
-          PUBLISH: ${{ needs.cross-publish.result }}
-        run: test "$VERIFY" = success && test "$PUBLISH" = success
+        run: test "$VERIFY" = success

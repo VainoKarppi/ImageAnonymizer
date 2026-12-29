@@ -31,23 +31,44 @@ if [[ ! -f ImageAnonymizer ]]; then
     fail 'Run from an extracted Linux release.'
 fi
 
+if [[ "$(pwd -P)" == "$INSTALL_DIR" ]]; then
+    fail 'Extract the release to a separate staging directory first.'
+fi
+
+# Check compatibility before stopping a live service. No network lookups.
+checksums="$PWD/models.sha256"
+if [[ -d models ]]; then
+    sha256sum --check "$checksums"
+else
+    [[ -f "$INSTALL_DIR/settings.json" ]] || fail 'Use the full archive for first installation.'
+    (cd "$INSTALL_DIR" && sha256sum --check "$checksums") || fail 'Installed models do not match. Use the full archive.'
+fi
+
 if ! getent passwd "$SERVICE_USER" >/dev/null; then
     useradd --system --user-group --home-dir "$INSTALL_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
-systemctl stop "${SERVICE_NAME}.service" 2>/dev/null || true
+if systemctl is-active --quiet "${SERVICE_NAME}.service"; then
+    systemctl stop "${SERVICE_NAME}.service"
+fi
 install -d -m 0755 "$INSTALL_DIR"
 
-# Keep existing settings and models; copy release files only.
-for item in *; do
-    case "$item" in
-        settings.json|settings-local.json|models) continue ;;
-    esac
-    cp -a -- "$item" "$INSTALL_DIR/"
+# Preserve local configuration. Only full archives provide initial settings and weights.
+for item in ImageAnonymizer models.json models.sha256 web docs licenses deploy release.json sbom.cdx.json models; do
+    if [[ -e "$item" ]]; then
+        cp -a -- "$item" "$INSTALL_DIR/"
+    fi
+done
+for config in settings.json settings-local.json; do
+    if [[ -f "$config" && ! -e "$INSTALL_DIR/$config" ]]; then
+        install -m 0640 -o root -g "$SERVICE_USER" "$config" "$INSTALL_DIR/$config"
+    fi
 done
 
 chmod +x "$INSTALL_DIR/ImageAnonymizer"
-chown -R "${SERVICE_USER}:${SERVICE_USER}" "$INSTALL_DIR"
+(cd "$INSTALL_DIR" && sha256sum --check models.sha256)
+chown -R root:"$SERVICE_USER" "$INSTALL_DIR"
+chmod -R u+rwX,g+rX,go-w,o-rwx "$INSTALL_DIR"
 
 cat > "$UNIT_FILE" <<'UNIT'
 [Unit]
@@ -59,7 +80,10 @@ Wants=network-online.target
 User=imageanonymizer
 Group=imageanonymizer
 WorkingDirectory=/opt/imageanonymizer
-ExecStart=/opt/imageanonymizer/ImageAnonymizer --server
+ExecStart=/opt/imageanonymizer/ImageAnonymizer --server --log-file /var/log/imageanonymizer/ImageAnonymizer.log
+LogsDirectory=imageanonymizer
+StateDirectory=imageanonymizer
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/var/lib/imageanonymizer/bundle
 Restart=on-failure
 RestartSec=10
 Environment=DOTNET_EnableDiagnostics=0
@@ -85,7 +109,6 @@ RestrictSUIDSGID=true
 RemoveIPC=true
 LockPersonality=true
 UMask=0077
-ReadWritePaths=/opt/imageanonymizer
 
 [Install]
 WantedBy=multi-user.target

@@ -18,8 +18,8 @@ python tests/cli.py dist/win-x64
 - `scripts/Publish.App.ps1` builds offline desktop releases with bundled models into `dist/<rid>`; `smoke.py`/`examples.py` run against those folders (provision `models/` beforehand on an offline machine).
 - `smoke.py`: startup, routes, option validation, PNG size/headers on a synthetic image.
 - `examples.py`: real inference on `examples/*.png`; asserts faces/plates are found.
-- All suites copy `dist/<rid>` to a temp folder. First run downloads the models; later runs reuse copies already in the release folder.
-- CI (`.github/workflows/ci.yml`) runs all suites on linux-x64, linux-arm64 and win-x64, and cross-publishes all six targets (including macOS) on Linux. On Linux use `-Runtime linux-x64` and the matching `dist/` path.
+- All suites copy `dist/<rid>` to a temp folder. The published folder already includes verified model files.
+- CI (`.github/workflows/ci.yml`) runs application integration tests on linux-x64, linux-arm64 and win-x64. Linux x64 also tests ZIP and release tools. Windows ARM64 and macOS targets are cross-built on Linux. On Linux use `-Runtime linux-x64` and the matching `dist/` path.
 - For smoke tests on machines with a read-only certificate store, set `IMAGEANONYMIZER_TEST_PFX` to a temporary test PFX with password `test`. Otherwise the test harness uses `dotnet dev-certs`.
 
 ### Manual UI check
@@ -49,6 +49,8 @@ Run `ImageAnonymizer --help` for the full list. Every setting in `settings.json`
 
 `--verbose` prints debug details about startup, settings, model loading, requests and image processing, and shows full exception details on failure. Without it, startup errors print only a short message and framework request logs are hidden. `--skip-setup` skips the first-run interactive prompts and writes default settings when `settings.json` is missing (used by the VS Code debug configurations).
 
+`--log-file [path]` also writes console output (startup lines, errors and, with `--verbose`, debug/request logs) to a timestamped file. Without a path it uses `ImageAnonymizer.log` in the app folder; a relative path is resolved from the app folder. The file is capped at 2 MiB: when full, the oldest half is dropped on a line boundary. If the file or folder cannot be written, file logging is silently disabled without stopping the app. The service installers pass `--log-file`, while their native logs remain available too (`journalctl -u imageanonymizer` / Windows Event Viewer).
+
 ### CLI batch conversion
 
 Convert one image or every supported image in a folder to masked PNGs without starting the server:
@@ -64,7 +66,7 @@ ImageAnonymizer --input images/ --output masked/
 
 ### Settings
 
-The first launch downloads the models, so you’ll need internet access once. Change server settings in `settings.json`, then restart.
+Full releases include both models. Source builds can download missing pinned weights. Change server settings in `settings.json`, then restart.
 
 `MaxParallelJobs` in `settings.json` caps how many images are processed at the same time. `0` (default) is automatic: half the available CPU cores for the HTTP server and desktop window, all cores for `--input`/`--output` batch conversion. Set a positive number to cap it explicitly. `JobRetentionMinutes` (default `30`) controls how long async job results stay in memory. The same values are available as `--max-parallel-jobs` and `--job-retention-minutes`.
 
@@ -78,9 +80,9 @@ Model filenames, URLs, checksums, the download timeout and the model directory l
 
 ### Languages
 
-Set `DefaultLanguage` in `settings.json` (or `settings-local.json` for the desktop window) to `"en"` (English, the default), `"fi"`, `"de"`, `"fr"`, `"sv"` or `"automatic"` and restart. Automatic mode checks the browser’s preferred languages in order, matches regional variants such as `fi-FI` and falls back to English. A manual selection takes precedence. The desktop app stores the selected language in the current user’s ImageAnonymizer profile (`%LOCALAPPDATA%\ImageAnonymizer\language.txt` on Windows). Browsers use a one-year cookie for the same host, shared across ports. Local storage provides a fallback for the same port when cookies are disabled.
+Set `DefaultLanguage` in `settings.json` (or `settings-local.json` for the desktop window) to `"en"` (English, the default), `"fi"`, `"de"`, `"fr"`, `"sv"`, `"es"` or `"automatic"` and restart. Automatic mode checks the browser’s preferred languages in order, matches regional variants such as `fi-FI` and falls back to English. A manual selection takes precedence. The desktop app stores the selected language in the current user’s ImageAnonymizer profile (`%LOCALAPPDATA%\ImageAnonymizer\language.txt` on Windows). Browsers use a one-year cookie for the same host, shared across ports. Local storage provides a fallback for the same port when cookies are disabled.
 
-The workspace supports English, Finnish, German, French and Swedish. Translations live in `src/web/localizations/` as one JSON file per language (filename is the language code; the file contains `name`, optional `order`, and `messages`). Add a file there to add a language; missing message keys fall back to English, and the language menu is built from the folder automatically. Use **Licenses** in the top menu to read bundled notices. `GET /licenses` returns the documents as a JSON object keyed by filename or relative path. API documentation stays in English.
+The workspace and API documentation support English, Finnish, German, French, Swedish and Spanish. Translations live in `src/web/localizations/` as one JSON file per language (filename is the language code; the file contains `name`, optional `order`, and `messages`). Add a file there to add a language; missing message keys fall back to English, and the language menu is built from the folder automatically. Use **Licenses** in the top menu to read bundled notices. `GET /licenses` returns the documents as a JSON object keyed by filename or relative path. The license dialog opens with the application’s MIT license selected. In the API reference, `data-rich` messages use numbered placeholders such as `{0}` for inline `<code>` elements in their original HTML order. Keep each placeholder exactly once per translation. The order can change to fit the language.
 
 ### HTTPS
 
@@ -109,11 +111,15 @@ curl -F "file=@photo.jpg" \
 
 `POST /blur` takes a JPEG, PNG or WebP image under the `file` field. Limits are 15 MiB and 24 megapixels. The result is a PNG with detection counts in the response headers.
 
-Useful options: `mode` (`blur`, `pixelate`, `solid`), `face_confidence` (0.1–1), `plate_confidence` (0.1–1, default 0.5; sent to the plate model divided by 10) and `max_resolution` (0–8192; 0 keeps the original size). API calls detect faces by default; the web UI enables faces and plates.
+Useful options: `mode` (`blur`, `pixelate`, `solid`), `output_format` (`png`, `jpeg`, `webp`), `face_confidence` (0.1–1), `plate_confidence` (0.1–1, default 0.5; sent to the plate model divided by 10) and `max_resolution` (0–8192; 0 keeps the original size). API calls detect faces by default; the web UI enables faces and plates.
+
+Input formats: JPEG, PNG, WebP and BMP decode through SkiaSharp; TIFF and PDF are decoded by `src/ImageFormats.cs` without extra libraries. The TIFF decoder supports uncompressed, PackBits, LZW, Deflate and single-strip JPEG data, 1/8/16-bit samples, grayscale, RGB, RGBA, palette and CMYK, predictors 1–2 and orientations. PDF input extracts the largest embedded raster image (DCTDecode, FlateDecode or ASCIIHexDecode, with PNG/TIFF predictors); vector or text-only PDFs are rejected. AVIF is transcoded to PNG in the browser UI; server-side AVIF depends on the SkiaSharp build exposing an AVIF codec.
+
+Output formats: `output_format=png|jpeg|webp` (JPEG/WebP quality 90). Per-request selection requires `EnableOutputFormatSelection=true` (default `false`); otherwise requests use `OutputFormat` (default `png`) and ignore the query parameter. `GET /config` exposes both settings, and **Save as default** stores `output_format`. The response `Content-Type` matches the selected format, and CLI batch conversion uses `OutputFormat` (and the matching extension) unless `--output-format` overrides it.
 
 Other routes: `/health` checks the server, `/config` returns UI defaults, `/licenses` returns bundled licenses and notices as JSON, and `POST /settings/defaults` / `POST /settings/defaults/reset` are available only in the desktop window.
 
-Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`) and output dimensions (`X-Output-Width`, `X-Output-Height`). Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
+Response headers include detection counts (`X-Faces-Detected`, `X-Plates-Detected`), output dimensions (`X-Output-Width`, `X-Output-Height`) and masked rectangles (`X-Masks`, semicolon-separated `x,y,w,h` values in output pixels). The body is PNG, JPEG or WebP matching `output_format`. Errors: `400` invalid image; `413` upload too large; `422` invalid options; `404` unknown job or item; `503` processing, model or queue failure. Errors usually include a JSON `detail`.
 
 ### Async jobs
 
@@ -132,13 +138,15 @@ curl "http://localhost:5088/jobs/<id>/items/0/result" -o result.png
 
 ### Limits and privacy
 
-Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A `/jobs` request may carry up to eight times the per-file upload limit, capped at 256 MiB. The app doesn’t intentionally retain images, but ASP.NET Core may create temporary multipart files.
+Images must be JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF, under 15 MiB each and 24 megapixels. A `/jobs` request may carry up to eight times the per-file upload limit, capped at 256 MiB. The app doesn’t intentionally retain images, but ASP.NET Core may create temporary multipart files.
 
 ## UI notes
 
 The desktop window and browser share a responsive interface. Choose, drop or paste one or more images. Processing starts on upload by default. Turn off **Process on upload** to review the settings first. **Download automatically** saves a PNG for one image or a ZIP of successful results for a batch, including when you process manually. Browser download permissions apply.
 
 Each image is sent separately to `/blur`, and batches run several requests concurrently up to `MaxParallelJobs` (`max_parallel_jobs` in `GET /config`). Use the arrows or filename list to select an image. Drag the vertical bar left or right to compare the original on the left with the processed result on the right. Click the preview to enlarge it. The focused bar also supports arrow keys, Home and End.
+
+**Edit mask** enables manual masking on the processed image in the browser: drag a rectangle or circle and the region is blurred, pixelated or filled with solid black using the selected masking method (defaulting to the current method in `settings.json`). Automatic detections are returned in the `X-Masks` header and become editable masks too (moved, resized or deleted), with the canvas rebuilt from the original image when auto masks exist. Existing masks can be dragged to move them, resized from their corner handles, and hovering a mask shows a delete button above it (or press Delete/Backspace). Undo and Redo (Ctrl+Z / Ctrl+Y, plus Ctrl+Shift+Z) are kept per image across edit sessions until the image is processed again. The edit is applied to the result PNG used by the single download and ZIP, and the canvas implementation mirrors `Detectors.Mask` in `src/Detectors.cs`. The progress bar and elapsed time hide two seconds after processing completes.
 
 Review each result before sharing. Download the selected PNG or save all successful PNGs in a ZIP built locally in the browser. Failed images are marked in the list and excluded from the ZIP. Changing mask settings keeps the current comparison and downloads available. Press **Process image** again to apply the new settings to the selection. Choosing new files replaces the batch.
 
@@ -150,11 +158,11 @@ Releases are built with `./scripts/Publish.App.ps1`. It builds self-contained, c
 
 ### Linux service
 
-Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f`.
+Extract a Linux release. Then run `sudo bash deploy/install-service.sh`. Settings and models live in `/opt/imageanonymizer/`. Restart with `sudo systemctl restart imageanonymizer` and view logs with `journalctl -u imageanonymizer -f` (systemd `Restart=on-failure` restarts crashes). The unit also passes `--log-file`, writing `/var/log/imageanonymizer/ImageAnonymizer.log` (2 MiB capped).
 
 ### Windows service
 
-Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer` and view logs in Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
+Extract a Windows release. From an elevated PowerShell prompt run `powershell -ExecutionPolicy Bypass -File deploy\install-service.ps1`. The installer shows the release folder, install folder, effective settings, service account, command and log file, and asks for confirmation before making changes; pass `-InstallDir` to choose another folder or `-Force` to skip the prompt. Settings and models live in `%ProgramFiles%\ImageAnonymizer\`, and the service runs as the virtual account `NT SERVICE\ImageAnonymizer`. Restart with `Restart-Service ImageAnonymizer`. Windows service recovery actions restart the process after failures (reset daily; 10s, 10s, 30s delays); Task Scheduler is not used. Logs are written to `logs/ImageAnonymizer.log` in the install folder (2 MiB capped) and errors go to Event Viewer under Windows Logs > Application (source `ImageAnonymizer`).
 
 ## Security
 
@@ -162,13 +170,15 @@ The app listens on localhost by default and has no login. Built-in HTTPS encrypt
 
 ## Maintaining releases
 
-Review [THIRD-PARTY.md](THIRD-PARTY.md) and run CI first. Protect `main` so pull requests need the `Required checks` result. Enable Dependabot security updates. Set `ENABLE_DEPENDABOT_AUTOMERGE=true` only after that protection is on. When you’re ready, set `ENABLE_RELEASES=true` and run the Release workflow once.
+See [Security updates and release operations](SECURITY-UPDATES.md) for branch protection, release variables, dependency policy, daily runtime servicing, attestation verification and installation. The hosted release job publishes a self-contained offline archive and a smaller update per platform. Both use the same binary.
+
+Run `python tests/release.py` with Python 3.11 or newer for offline planner, packaging and integrity tests. The GitHub Actions build uses `scripts/NuGet.Release.Config` to audit against nuget.org. Local builds respect the developer's configured package sources.
 
 ## Source layout
 
 - `src/` contains the .NET project: `Program.cs` configures Kestrel and application lifetime; `StartupSettings.cs` handles launch options, first-run setup and TLS certificates; `DesktopHost.cs` manages Photino and desktop shutdown; `WindowsConsole.cs` connects the Windows server to a console; `ModelLoader.cs` prepares verified models for `Detectors.cs`; `AppEndpoints.cs` maps the UI and `/blur`; `Jobs.cs` implements the async `/jobs` API; `ProcessingHub.cs` bounds concurrent image inference; `ImageOps.cs` handles image transformations.
 - `src/web/` contains the workspace, API reference, CSS, JavaScript and `localizations/`. Restart the server after changing these files.
-- `scripts/` contains `Publish.App.ps1`, the single release builder.
+- `scripts/` contains `Publish.App.ps1`, the release builder used locally and in CI, and `release.py` for planning, runtime checks and packaging.
 
 ## Rules
 

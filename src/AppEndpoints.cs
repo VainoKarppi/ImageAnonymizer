@@ -12,7 +12,9 @@ sealed record ConfigResponse(
     bool auto_download,
     string default_language,
     int max_parallel_jobs,
-    bool can_save_defaults);
+    bool can_save_defaults,
+    bool enable_output_format_selection,
+    string output_format);
 
 sealed record SettingsDefaultsRequest(
     bool faces,
@@ -22,7 +24,8 @@ sealed record SettingsDefaultsRequest(
     float plate_confidence,
     bool auto_process,
     bool auto_download,
-    string? default_language);
+    string? default_language,
+    string? output_format);
 
 sealed record HealthResponse(
     string status,
@@ -92,6 +95,14 @@ static class AppEndpoints
                     {
                         candidate.DefaultLanguage = request.default_language;
                     }
+                    if (!string.IsNullOrWhiteSpace(request.output_format))
+                    {
+                        if (!Settings.IsSupportedOutputFormat(request.output_format))
+                        {
+                            return ErrorResult("Invalid settings", 422);
+                        }
+                        candidate.OutputFormat = request.output_format.Trim().ToLowerInvariant();
+                    }
 
                     return SaveLocalSettings(path, settings, candidate, limit, maxParallelJobs, local);
                 }
@@ -112,6 +123,7 @@ static class AppEndpoints
                     candidate.AutoProcess = defaults.AutoProcess;
                     candidate.AutoDownload = defaults.AutoDownload;
                     candidate.DefaultLanguage = defaults.DefaultLanguage;
+                    candidate.OutputFormat = defaults.OutputFormat;
 
                     return SaveLocalSettings(path, settings, candidate, limit, maxParallelJobs, local);
                 }
@@ -169,7 +181,9 @@ static class AppEndpoints
             settings.AutoDownload,
             settings.DefaultLanguage,
             maxParallelJobs,
-            local);
+            local,
+            settings.EnableOutputFormatSelection,
+            settings.OutputFormat);
 
     private static Dictionary<string, string> ReadLicenses(string root)
     {
@@ -196,6 +210,9 @@ static class AppEndpoints
         return documents;
     }
 
+    internal static string MasksHeader(ProcessResult result) =>
+        string.Join(';', result.Masks.Take(500).Select(mask => $"{mask.X},{mask.Y},{mask.W},{mask.H}"));
+
     internal static IResult ErrorResult(string detail, int statusCode) =>
         Results.Text(
             JsonSerializer.Serialize(new ErrorResponse(detail), AppJsonContext.Default.ErrorResponse),
@@ -210,15 +227,22 @@ static class AppEndpoints
         bool plates,
         int? max_resolution,
         float? plate_confidence,
+        string? output_format,
         out ProcessOptions options)
     {
+        if (string.IsNullOrEmpty(mode)) mode = "blur";
         var faceConfidence = face_confidence ?? settings.FaceConfidence;
         var plateConfidence = plate_confidence ?? settings.PlateConfidence;
         var resolution = max_resolution ?? settings.MaxResolution;
-        options = new ProcessOptions(faces, plates, faceConfidence, plateConfidence, resolution, mode);
+        var format = settings.EnableOutputFormatSelection && output_format is not null
+            ? output_format
+            : settings.OutputFormat;
+        format = format?.Trim().ToLowerInvariant() ?? "png";
+        options = new ProcessOptions(faces, plates, faceConfidence, plateConfidence, resolution, mode, format);
 
         return (faces || plates)
             && mode is "blur" or "pixelate" or "solid"
+            && ImageProcessing.IsValidOutputFormat(format)
             && faceConfidence is >= .1f and <= 1f
             && plateConfidence is >= .1f and <= 1f
             && resolution is >= 0 and <= 8192;
@@ -234,10 +258,11 @@ static class AppEndpoints
             [FromQuery] bool faces = true,
             [FromQuery] bool plates = false,
             [FromQuery] int? max_resolution = null,
-            [FromQuery] float? plate_confidence = null) =>
+            [FromQuery] float? plate_confidence = null,
+            [FromQuery] string? output_format = null) =>
         {
             if (!TryBuildOptions(
-                    settings, mode, face_confidence, faces, plates, max_resolution, plate_confidence, out var options))
+                    settings, mode, face_confidence, faces, plates, max_resolution, plate_confidence, output_format, out var options))
             {
                 return ErrorResult("Invalid detection options", 422);
             }
@@ -263,9 +288,10 @@ static class AppEndpoints
                 context.Response.Headers["X-Plates-Detected"] = result.Plates.ToString();
                 context.Response.Headers["X-Output-Width"] = result.Width.ToString();
                 context.Response.Headers["X-Output-Height"] = result.Height.ToString();
+                context.Response.Headers["X-Masks"] = MasksHeader(result);
                 context.Response.Headers["Cache-Control"] = "no-store";
 
-                return Results.File(result.Png, "image/png");
+                return Results.File(result.Output, ImageProcessing.OutputContentType(result.OutputFormat));
             }
             catch (InvalidDataException exception)
             {

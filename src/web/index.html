@@ -20,7 +20,7 @@
           Image Anonymizer
         </span>
         <nav class="top-nav">
-          <a class="api back-link" href="./" data-text="back">Image tool</a>
+          <a class="api back-link" href="./" data-text="back">Image editor</a>
           <a class="api" id="docsLink" href="#api-docs" data-text="docs">API docs</a>
           <button class="api" id="licenses" data-text="licenses">Licenses</button>
           <select id="language" data-label="language" aria-label="Language">
@@ -48,10 +48,10 @@
             <select id="images" aria-label="Preview image" data-label="preview"></select>
             <button id="next" aria-label="Next image" data-label="next">&rsaquo;</button>
           </div>
-          <label for="file" class="replace" data-text="replace">Replace</label>
+          <label for="file" class="replace" data-text="replace">Replace images</label>
         </div>
         <div id="drop">
-          <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Choose images" data-label="choose">
+          <input id="file" type="file" multiple accept="image/jpeg,image/png,image/webp,image/bmp,image/avif,image/tiff,application/pdf" aria-label="Choose images" data-label="choose">
           <label for="file" id="empty">
             <svg width="162" height="112" viewBox="0 0 162 112" aria-hidden="true">
               <rect x="26" y="13" width="116" height="84" rx="11" fill="#396277" transform="rotate(10 84 55)"/>
@@ -64,8 +64,8 @@
               <circle cx="130" cy="83" r="23" fill="#69eed0" stroke="#142838" stroke-width="4"/>
               <path d="M130 94V73M121 82L130 73L139 82" fill="none" stroke="#142838" stroke-width="3" stroke-linecap="round"/>
             </svg>
-            <strong><span class="desktop-prompt" data-text="drop">Drop images here</span><span class="touch-prompt" data-text="upload">Add photos</span></strong>
-            <span id="formats">JPEG, PNG or WebP · Up to 15 MiB each</span>
+            <strong><span class="desktop-prompt" data-text="drop">Drop images here</span><span class="touch-prompt" data-text="upload">Add images</span></strong>
+            <span id="formats">JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF · Up to 15 MiB per file</span>
             <span class="choose" data-text="choose">Choose images</span>
             <small data-text="paste">Or paste from your clipboard</small>
           </label>
@@ -83,9 +83,33 @@
                   </svg>
                 </div>
               </div>
+              <canvas id="editCanvas" hidden aria-label="Mask drawing area" data-label="editCanvas"></canvas>
+              <button type="button" id="editDelete" class="edit-delete" hidden aria-label="Delete mask" data-label="deleteMask">
+                <svg viewBox="0 0 18 18" aria-hidden="true">
+                  <path d="M3 5.5h12M7 5.5V3.5h4v2M4.5 5.5l.8 9h7.4l.8-9M7.5 8v4M10.5 8v4"
+                        fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
             </div>
           </div>
           <button id="expand" hidden aria-label="Enlarge preview" data-label="enlarge">&#x26F6;</button>
+        </div>
+        <div class="edit-bar" id="editBar" hidden>
+          <span class="hint" data-text="editHint">Drag to draw a mask. Drag a mask to move it or a corner to resize it.</span>
+          <div class="edit-options">
+            <select id="editShape" aria-label="Shape" data-label="shape">
+              <option value="rect" data-text="rectangle">Rectangle</option>
+              <option value="circle" data-text="circle">Circle</option>
+            </select>
+            <select id="editMethod" aria-label="Masking method" data-label="method">
+              <option value="blur" data-text="blur">Gaussian blur</option>
+              <option value="pixelate" data-text="pixelate">Pixelation</option>
+              <option value="solid" data-text="solid">Solid black</option>
+            </select>
+            <button type="button" class="secondary" id="editUndo" data-text="undo">Undo</button>
+            <button type="button" class="secondary" id="editRedo" data-text="redo">Redo</button>
+            <button type="button" class="primary" id="editDone" data-text="done">Done</button>
+          </div>
         </div>
         <div class="metadata">
           <span id="fileInfo">No image selected</span>
@@ -107,9 +131,10 @@
         </div>
 
         <div class="footer">
-          <div id="status" role="status">Check the result for missed faces and plates before sharing.</div>
+          <div id="status" role="status">Check that all faces and license plates are hidden before sharing.</div>
           <div class="downloads">
-            <button id="download" class="secondary" disabled data-text="download">Download PNG</button>
+            <button id="edit" class="secondary" hidden data-text="edit">Edit</button>
+            <button id="download" class="secondary" disabled>Download PNG</button>
             <button id="zip" class="primary" hidden>Download all (.zip)</button>
           </div>
         </div>
@@ -124,13 +149,23 @@
         </fieldset>
 
         <div class="group">
-          <label for="mode" data-text="method">Masking method</label>
+          <label for="mode" data-text="method">Mask type</label>
           <select id="mode">
             <option value="blur" data-text="blur">Gaussian blur</option>
             <option value="pixelate" data-text="pixelate">Pixelation</option>
-            <option value="solid" data-text="solid">Solid black mask</option>
+            <option value="solid" data-text="solid">Solid black</option>
           </select>
-          <span class="hint" data-text="sensitive">Solid masks are preferable for sensitive photos.</span>
+          <span class="hint" data-text="sensitive">Use solid black for sensitive information.</span>
+        </div>
+
+        <div class="group" id="outputFormatGroup" hidden>
+          <label for="outputFormat" data-text="outputFormat">Output format</label>
+          <select id="outputFormat">
+            <option value="png" data-text="pngFormat">PNG (lossless)</option>
+            <option value="jpeg" data-text="jpegFormat">JPEG</option>
+            <option value="webp" data-text="webpFormat">WebP</option>
+          </select>
+          <span class="hint" data-text="outputFormatHint">JPEG and WebP may take longer to save.</span>
         </div>
 
         <div class="group">
@@ -154,21 +189,21 @@
             aria-label="Custom maximum resolution" data-label="resolution"
             hidden
             disabled>
-          <span class="hint" data-text="ratio">Aspect ratio preserved. No upscaling.</span>
+          <span class="hint" data-text="ratio">Preserves the aspect ratio without enlarging the image.</span>
         </div>
 
         <div class="group">
           <div class="range-title">
-            <label for="faceConfidence" data-text="faceLevel">Face confidence</label>
+            <label for="faceConfidence" data-text="faceLevel">Face detection threshold</label>
             <output id="faceConfidenceValue" for="faceConfidence">70%</output>
           </div>
           <input id="faceConfidence" type="range" min="10" max="100" step="1" value="70">
-          <span class="hint" data-text="threshold">Lower thresholds may add false positives.</span>
+          <span class="hint" data-text="threshold">Lower values may cause more false detections.</span>
         </div>
 
         <div class="group">
           <div class="range-title">
-            <label for="plateConfidence" data-text="plateLevel">Plate confidence</label>
+            <label for="plateConfidence" data-text="plateLevel">Plate detection threshold</label>
             <output id="plateConfidenceValue">50%</output>
           </div>
           <input id="plateConfidence" type="range" min="10" max="100" value="50">
@@ -180,7 +215,7 @@
         </div>
         <div class="defaults" id="defaults" hidden>
           <div class="defaults-actions">
-            <button class="secondary" type="button" id="saveDefaults" data-text="saveDefaults">Save as default</button>
+            <button class="secondary" type="button" id="saveDefaults" data-text="saveDefaults">Save as defaults</button>
             <button class="secondary" type="button" id="resetDefaults" data-text="resetDefaults">Restore defaults</button>
           </div>
           <span class="hint" id="defaultsMessage" role="status" aria-live="polite" hidden></span>
@@ -188,139 +223,97 @@
         <button class="primary" type="submit" id="process" disabled>Process image</button>
       </form>
     </main>
-    <section lang="en" id="api-docs" class="docs" aria-labelledby="docs-title">
+    <section id="api-docs" class="docs" aria-labelledby="docs-title">
       <div class="docs-intro">
         <div>
-          <h1 id="docs-title">API documentation</h1>
-          <p class="intro">
-            Image Anonymizer REST API · Process an image and receive the anonymized PNG directly.
-          </p>
+          <h1 id="docs-title" data-text="apiTitle">API documentation</h1>
+          <p class="intro" data-text="apiIntro">Send one image and receive the processed file immediately, or submit a batch and retrieve the results later.</p>
         </div>
       </div>
 
       <div class="docs-layout">
-        <nav class="panel docs-nav" aria-label="Documentation contents">
-          <strong>On this page</strong>
-          <a href="#quickstart">Quick start</a>
-          <a href="#parameters">Options</a>
-          <a href="#jobs">Async jobs</a>
-          <a href="#responses">Response</a>
-          <a href="#limits">Limits and privacy</a>
+        <nav class="panel docs-nav" aria-label="On this page" data-label="contents">
+          <strong data-text="contents">On this page</strong>
+          <a href="#quickstart" data-text="quickstart">Quick start</a>
+          <a href="#parameters" data-text="parameters">Parameters</a>
+          <a href="#jobs" data-text="jobs">Asynchronous jobs</a>
+          <a href="#responses" data-text="responses">Responses</a>
+          <a href="#limits" data-text="limits">Limits and privacy</a>
         </nav>
 
         <article class="panel docs-content">
           <section id="quickstart">
-            <h2>Quick start</h2>
-            <p>
-              Send a <code>multipart/form-data</code> POST request to
-              <code class="blur-url">http://127.0.0.1:5088/blur</code> with one image in the <code>file</code> field.
-              The server returns a PNG.
-            </p>
-            <div class="code-head">curl <button class="copy" data-copy="curlExample">Copy</button></div>
+            <h2 data-text="quickstart">Quick start</h2>
+            <p data-rich="apiStart">Send a <code>POST</code> request to <code><span class="blur-url">http://127.0.0.1:5088/blur</span></code> using <code>multipart/form-data</code>. Attach one image in the <code>file</code> field. The default output is PNG.</p>
+            <div class="code-head">curl <button class="copy" data-copy="curlExample" data-text="copy">Copy</button></div>
             <pre><code id="curlExample">curl -F "file=@photo.jpg" \
   "<span class="blur-url">http://127.0.0.1:5088/blur</span>?faces=true&amp;plates=true" \
   -o anonymized.png</code></pre>
-            <p>
-              Other routes: <code>/health</code> checks the server, <code>/config</code> returns
-              UI defaults including <code>auto_process</code>, <code>auto_download</code> and <code>default_language</code>, and <code>/licenses</code> returns bundled licenses and notices as JSON.
-              In the desktop window, <code>/config</code> also returns <code>can_save_defaults</code>,
-              <code>POST /settings/defaults</code> saves the current defaults to <code>settings-local.json</code>, and
-              <code>POST /settings/defaults/reset</code> restores the built-in defaults.
-              For large images or batches that could exceed an HTTP timeout, use the asynchronous job API below.
-            </p>
-            <p>
-              Set <code>Https</code> to <code>true</code> in <code>settings.json</code> to serve
-              these routes over HTTPS on the same port.
-            </p>
+            <p data-rich="apiRoutes"><code>/health</code> reports server status. <code>/config</code> returns interface defaults including <code>auto_process</code>, <code>auto_download</code> and <code>default_language</code>. <code>/licenses</code> returns licenses and notices as JSON.</p>
+            <p data-rich="apiDesktop">When <code>can_save_defaults</code> is true, the desktop app accepts <code>POST /settings/defaults</code> to save defaults in <code>settings-local.json</code> and <code>POST /settings/defaults/reset</code> to restore the built-in defaults.</p>
+            <p data-rich="apiHttps">Set <code>Https</code> to <code>true</code> in <code>settings.json</code> to enable HTTPS on the same port.</p>
           </section>
 
           <section id="parameters">
-            <h2>Options</h2>
-            <p>Pass these as query parameters to <code>POST /blur</code>.</p>
+            <h2 data-text="parameters">Parameters</h2>
+            <p data-rich="apiQuery">Send <code>file</code> as a form field. Pass the other parameters in the query string of <code>POST /blur</code> or <code>POST /jobs</code>.</p>
             <div class="table-wrap">
               <table>
-                <thead>
-                  <tr><th>Option</th><th>Default</th><th>Details</th></tr>
-                </thead>
+                <thead><tr><th data-text="parameter">Parameter</th><th data-text="defaultValue">Default</th><th data-text="details">Description</th></tr></thead>
                 <tbody>
-                  <tr><td><code>file</code></td><td>Required</td><td>JPEG, PNG or WebP image.</td></tr>
-                  <tr><td><code>faces</code></td><td>true</td><td>Detect faces.</td></tr>
-                  <tr><td><code>plates</code></td><td>false</td><td>Detect registration plates.</td></tr>
-                  <tr><td><code>mode</code></td><td>blur</td><td><code>blur</code>, <code>pixelate</code> or <code>solid</code>.</td></tr>
-                  <tr><td><code>face_confidence</code></td><td>0.7</td><td>Face threshold, 0.1-1.</td></tr>
-                  <tr><td><code>plate_confidence</code></td><td>0.5</td><td>Plate threshold, 0.1-1.</td></tr>
-                  <tr><td><code>max_resolution</code></td><td>1440</td><td>Maximum output size, 1-8192; 0 keeps original dimensions.</td></tr>
+                  <tr><td><code>file</code></td><td data-text="required">Required</td><td data-text="apiFile">JPEG, PNG, WebP, BMP, AVIF, TIFF or PDF. See the format limits below.</td></tr>
+                  <tr><td><code>faces</code></td><td>true</td><td data-text="apiFaces">Detect faces.</td></tr>
+                  <tr><td><code>plates</code></td><td>false</td><td data-text="apiPlates">Detect license plates.</td></tr>
+                  <tr><td><code>mode</code></td><td><code>blur</code></td><td data-rich="apiMode">Choose <code>blur</code>, <code>pixelate</code> or <code>solid</code>.</td></tr>
+                  <tr><td><code>output_format</code></td><td data-text="serverSetting">Server setting</td><td data-rich="apiOutput">Choose <code>png</code>, <code>jpeg</code> or <code>webp</code> when <code>EnableOutputFormatSelection</code> is enabled. Otherwise the server setting applies.</td></tr>
+                  <tr><td><code>face_confidence</code></td><td>0.7</td><td><span data-text="faceLevel">Face detection threshold</span> (0.1–1)</td></tr>
+                  <tr><td><code>plate_confidence</code></td><td>0.5</td><td><span data-text="plateLevel">Plate detection threshold</span> (0.1–1)</td></tr>
+                  <tr><td><code>max_resolution</code></td><td>1440</td><td data-text="apiResolution">Maximum resolution from 1 to 8192. Use 0 to keep the original dimensions.</td></tr>
                 </tbody>
               </table>
             </div>
-            <p class="note">
-              API requests default to faces only; the web UI enables faces and plates.
-              Output keeps its aspect ratio and is never enlarged.
-            </p>
+            <p class="note" data-text="apiDefaults">Enable at least one target. By default, the API detects faces only and the web interface detects both faces and plates. Images retain their proportions and are never enlarged.</p>
           </section>
 
           <section id="jobs">
-            <h2>Async jobs</h2>
-            <p>
-              Submit one or more images with <code>POST <span class="api-base">http://127.0.0.1:5088/</span>jobs</code>
-              and poll <code>GET /jobs/{id}</code> instead of holding one long request open. Send each image as a
-              <code>file</code> field in a <code>multipart/form-data</code> request; the options below apply to every
-              file. The server replies <code>202</code> with a job ID and a <code>Location</code> header.
-            </p>
-            <div class="code-head">curl <button class="copy" data-copy="jobsCurlExample">Copy</button></div>
+            <h2 data-text="jobs">Asynchronous jobs</h2>
+            <p data-rich="apiSubmit">Use <code>POST /jobs</code> for long requests or batches. Repeat the <code>file</code> field for each image in the <code>multipart/form-data</code> request. The same options apply to all images.</p>
+            <p data-rich="apiPoll">The server returns <code>202</code> with a job ID and a <code>Location</code> header. Poll <code>GET /jobs/{id}</code> to check progress.</p>
+            <div class="code-head">curl <button class="copy" data-copy="jobsCurlExample" data-text="copy">Copy</button></div>
             <pre><code id="jobsCurlExample">curl -F "file=@photo1.jpg" -F "file=@photo2.jpg" \
   "<span class="api-base">http://127.0.0.1:5088/</span>jobs?faces=true&amp;plates=true"
 
 curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;"
 curl "<span class="api-base">http://127.0.0.1:5088/</span>jobs/&lt;id&gt;/items/0/result" -o anonymized.png</code></pre>
-            <p>
-              Each item reports <code>queued</code>, <code>processing</code>, <code>completed</code> or
-              <code>failed</code>, with detection counts and a <code>result_url</code>. The job status is
-              <code>queued</code>, <code>processing</code>, <code>completed</code>, <code>partial</code> or
-              <code>failed</code>. Results stay in memory until <code>JobRetentionMinutes</code> elapses
-              (default 30), and at most 256 jobs can be active at once.
-            </p>
-            <p>
-              <code>MaxParallelJobs</code> in <code>settings.json</code> caps how many images are processed
-              concurrently. <code>0</code> is automatic: half the CPU cores for the HTTP server and all cores
-              for <code>--input</code>/<code>--output</code> batch conversion. The web UI batch uses the same
-              limit; when the queue is full, <code>POST /jobs</code> returns <code>503</code>.
-            </p>
+            <p data-rich="apiStatus">Each image has a status of <code>queued</code>, <code>processing</code>, <code>completed</code> or <code>failed</code>. A completed image includes detection counts and a <code>result_url</code>. A job with both successes and failures has status <code>partial</code>.</p>
+            <p data-rich="apiRetention"><code>JobRetentionMinutes</code> sets how long results stay in memory after a job finishes (default 30 minutes). At most 256 jobs can be active. A full queue returns <code>503</code>.</p>
+            <p data-rich="apiParallel"><code>MaxParallelJobs</code> in <code>settings.json</code> limits parallel processing. With <code>0</code>, the server and web interface use half the CPU cores to determine the worker count. Batch conversion with <code>--input</code> and <code>--output</code> uses all cores for this calculation.</p>
           </section>
 
           <section id="responses">
-            <h2>Response</h2>
-            <p>
-              Success returns a PNG with detection counts and output dimensions in headers:
-              <code>X-Faces-Detected</code>, <code>X-Plates-Detected</code>,
-              <code>X-Output-Width</code> and <code>X-Output-Height</code>.
-            </p>
-            <p>
-              Async job results use the same PNG headers at
-              <code>/jobs/{id}/items/{index}/result</code>.
-            </p>
-            <p>
-              Errors: <code>400</code> invalid image; <code>413</code> upload too large;
-              <code>422</code> invalid options; <code>404</code> unknown job or item;
-              <code>503</code> processing, model or queue failure. Errors usually include a JSON <code>detail</code>.
-            </p>
+            <h2 data-text="responses">Responses</h2>
+            <p data-rich="apiHeaders">The response contains the processed image. The headers <code>X-Faces-Detected</code> and <code>X-Plates-Detected</code> report detection counts. <code>X-Output-Width</code> and <code>X-Output-Height</code> give the output dimensions in pixels.</p>
+            <p data-rich="apiMasks"><code>X-Masks</code> lists up to 500 masked rectangles as <code>x,y,w,h</code> in output pixels, separated by semicolons. The same headers apply to <code>GET /jobs/{id}/items/{index}/result</code>.</p>
+            <p data-rich="apiErrors">Errors usually include a JSON <code>detail</code> field.</p>
+            <ul>
+              <li><code>400</code> <span data-text="err400">Invalid image or request</span></li>
+              <li><code>404</code> <span data-text="err404">Job or image not found</span></li>
+              <li><code>409</code> <span data-text="err409">Result not ready</span></li>
+              <li><code>413</code> <span data-text="err413">Upload too large</span></li>
+              <li><code>422</code> <span data-text="err422">Invalid parameters</span></li>
+              <li><code>503</code> <span data-text="err503">Processing or model failure, or queue full</span></li>
+            </ul>
           </section>
 
           <section id="limits">
-            <h2>Limits and privacy</h2>
-            <p>
-              Images must be JPEG, PNG or WebP, under 15 MiB each and 24 megapixels. A <code>/jobs</code>
-              request may contain several files up to eight times the upload limit (capped at 256 MiB).
-              Processing stays on the server, and output PNGs contain no original metadata. There is no built-in
-              authentication, so use a trusted network; optional HTTPS encrypts traffic but does
-              not add login. Detectors can miss targets—check each result before sharing, and
-              prefer solid masks for sensitive images.
-            </p>
-            <p>
-              Original code is MIT licensed. See <code>LICENSE</code> and <code>THIRD-PARTY.md</code>
-              for third-party terms.
-            </p>
+            <h2 data-text="limits">Limits and privacy</h2>
+            <p data-rich="apiLimits">Each image is limited to 24 megapixels. The default upload limit is 15 MiB per file. A <code>/jobs</code> request allows up to eight times the file limit, capped at 256 MiB.</p>
+            <p data-text="apiCodecs">For PDFs, only the largest embedded raster image is processed. The browser converts AVIF to PNG before upload. Direct AVIF input via the API or CLI requires codec support on the host.</p>
+            <p data-text="apiPrivacy">The server processes images and omits original metadata from PNG output. Use a trusted network. HTTPS encrypts traffic but the app has no built-in authentication.</p>
+            <p><span data-text="check">Check that all faces and license plates are hidden before sharing.</span> <span data-text="sensitive">Use solid black for sensitive information.</span></p>
+            <p data-rich="apiLicense">The app uses the MIT license. See <code>LICENSE</code> for the license text and <code>THIRD-PARTY.md</code> for third-party terms.</p>
           </section>
+
         </article>
       </div>
     </section>
